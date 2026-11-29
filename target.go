@@ -499,19 +499,32 @@ func (t *Target) pageEvent(ev any) {
 
 // domEvent handles incoming DOM events.
 func (t *Target) domEvent(ctx context.Context, ev any) {
+	// documentUpdated takes the lock of the frame itself.
+	if _, ok := ev.(*dom.EventDocumentUpdated); ok {
+		t.dropWorlds("")
+		t.documentUpdated(ctx)
+		return
+	}
+
 	t.frameMu.RLock()
 	f := t.frames[t.cur]
 	t.frameMu.RUnlock()
+	if f == nil {
+		// No document is loaded yet, so the event names no node that the
+		// target knows.
+		return
+	}
+
+	// Read f.Nodes only under the lock of the frame. An attach to a target
+	// that exists runs documentUpdated on the goroutine of the caller, which
+	// replaces and fills f.Nodes while this goroutine handles the events.
+	f.Lock()
+	defer f.Unlock()
 
 	var id cdp.NodeID
 	var op nodeOp
 
 	switch e := ev.(type) {
-	case *dom.EventDocumentUpdated:
-		t.dropWorlds("")
-		t.documentUpdated(ctx)
-		return
-
 	case *dom.EventSetChildNodes:
 		id, op = e.ParentID, setChildNodes(f.Nodes, newNodes(e.Nodes))
 
@@ -584,8 +597,5 @@ func (t *Target) domEvent(ctx context.Context, ev any) {
 		// The node ID is no longer valid. Nothing to do.
 		return
 	}
-
-	f.Lock()
 	op(n)
-	f.Unlock()
 }

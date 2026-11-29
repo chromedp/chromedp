@@ -5,6 +5,12 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes after v0.24.0
+
+These changes are not in a release yet. Each one has its own test.
+
+- Fixed: an attach to a target that exists, with `WithTargetID`, raced with the DOM events of the page. `newTarget` walked the document into the nodes of the frame on the goroutine of the caller, under the lock of the frame, while `domEvent` read the nodes on the goroutine of the target without that lock. `domEvent` now reads the nodes only under the lock. arthurdls reported it in the discussion 1649, with the fake browser that `TestAttachWhileDOMEventsArrive` uses.
+
 ## Changes after v0.23.1
 
 These changes are not in a release yet. The first release that has them is v0.24.0. Each one has its own test.
