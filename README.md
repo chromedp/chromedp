@@ -1,6 +1,19 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/chromedp/logo/main/chromedp.svg" alt="chromedp logo" width="160">
-</p>
+<div align="center">
+  <img src="https://raw.githubusercontent.com/chromedp/logo/main/chromedp.svg" alt="chromedp logo" height="120">
+</div>
+
+<div align="center">
+  <a href="https://chromedp.dev" title="Documentation">Documentation</a> |
+  <a href="#installing" title="Installing">Installing</a> |
+  <a href="#usage" title="Usage">Usage</a> |
+  <a href="#more-examples" title="Examples">Examples</a> |
+  <a href="#remote-browser" title="Remote browser">Remote browser</a> |
+  <a href="#frequently-asked-questions" title="FAQ">FAQ</a> |
+  <a href="https://github.com/chromedp/chromedp/releases" title="Releases">Releases</a> |
+  <a href="#contributing" title="Contributing">Contributing</a>
+</div>
+
+<br/>
 
 Package `chromedp` drives browsers that speak the
 [Chrome DevTools Protocol][devtools-protocol] from Go. It needs no external
