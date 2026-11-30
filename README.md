@@ -1,5 +1,3 @@
-# About chromedp
-
 <p align="center">
   <img src="https://raw.githubusercontent.com/chromedp/logo/main/chromedp.svg" alt="chromedp logo" width="160">
 </p>
