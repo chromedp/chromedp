@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -10,108 +11,160 @@ import (
 	"time"
 )
 
-// forceIP tries to force the host component in urlstr to be an IP address.
+// discoveryTimeout is how long the request to "/json/version" can take.
+const discoveryTimeout = 20 * time.Second
+
+// finder finds the websocket address of a browser. The tests set its fields.
+// The allocator uses defaultFinder.
+type finder struct {
+	// lookupIP finds the IP addresses of a host name.
+	lookupIP func(ctx context.Context, host string) ([]net.IPAddr, error)
+	// client sends the request to "/json/version".
+	client *http.Client
+}
+
+var defaultFinder = finder{
+	lookupIP: net.DefaultResolver.LookupIPAddr,
+	client:   http.DefaultClient,
+}
+
+// modifyURL returns the websocket address to dial for urlstr. It changes only
+// the bare address of the debugging port of Chrome:
 //
-// Since Chrome 66, clients of the Chrome DevTools Protocol that connect to a
-// browser must send the "Host:" header as an IP address or "localhost".
-// See https://github.com/chromium/chromium/commit/0e914b95f7cae6e8238e4e9075f248f801c686e6.
-func forceIP(ctx context.Context, urlstr string) (string, error) {
+//   - An address with no query and a path of "", "/", "/json" or
+//     "/json/version", such as "ws://127.0.0.1:9222", is the debugging port
+//     of Chrome. modifyURL asks "/json/version" for the websocket address. If
+//     the answer is not 200 OK, the address is not a debugging port, and
+//     modifyURL returns it as it is.
+//   - An address with "/devtools/browser/" in its path is the websocket of
+//     Chrome. modifyURL replaces the host name with its IP address when the
+//     scheme is "ws" or "http", and returns the address.
+//   - Any other address, which has another path or a query, is the address
+//     of a hosted service. modifyURL returns it as it is.
+func modifyURL(ctx context.Context, urlstr string) (string, error) {
+	return defaultFinder.find(ctx, urlstr)
+}
+
+// find implements [modifyURL].
+func (f finder) find(ctx context.Context, urlstr string) (string, error) {
 	u, err := url.Parse(urlstr)
 	if err != nil {
 		return "", err
 	}
-	host, port, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		return "", err
+	secure := u.Scheme == "wss" || u.Scheme == "https"
+	switch {
+	case strings.Contains(u.Path, "/devtools/browser/"):
+		if secure {
+			// TLS needs the name of the certificate.
+			return urlstr, nil
+		}
+		host, err := f.resolveHost(ctx, u.Hostname())
+		if err != nil {
+			return "", err
+		}
+		u.Host = joinHostPort(host, u.Port())
+		return u.String(), nil
+	case u.RawQuery != "" || u.ForceQuery || !isBarePath(u.Path):
+		return urlstr, nil
 	}
-	host, err = resolveHost(ctx, host)
-	if err != nil {
-		return "", err
-	}
-	u.Host = net.JoinHostPort(host, port)
-	return u.String(), nil
+	return f.discover(ctx, urlstr, u, secure)
 }
 
-// resolveHost tries to resolve a host to an IP address. If the host is an IP
-// address or "localhost", it returns the host directly.
-func resolveHost(ctx context.Context, host string) (string, error) {
-	if host == "localhost" {
-		return host, nil
+// isBarePath reports whether path is a path of the debugging port of Chrome
+// that discovery can replace.
+func isBarePath(path string) bool {
+	switch strings.TrimSuffix(path, "/") {
+	case "", "/json", "/json/version":
+		return true
 	}
-	ip := net.ParseIP(host)
-	if ip != nil {
-		return host, nil
-	}
-
-	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return "", err
-	}
-
-	return addrs[0].IP.String(), nil
+	return false
 }
 
-// modifyURL modifies the websocket debugger URL if the provided URL is not a
-// valid websocket debugger URL.
-//
-// A websocket debugger URL that contains "/devtools/browser/" is valid. In
-// this case, modifyURL changes urlstr only with forceIP.
-//
-// Otherwise, modifyURL builds a URL like http://[host]:[port]/json/version
-// and queries the valid websocket debugger URL from this endpoint. It parses
-// the [host] and [port] from urlstr. If the host component is not an IP, it
-// resolves the host to an IP first. Example parameters:
-//   - ws://127.0.0.1:9222/
-//   - http://127.0.0.1:9222/
-//   - http://container-name:9222/
-func modifyURL(ctx context.Context, urlstr string) (string, error) {
-	lctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+// discover asks "/json/version" of the debugging port at u for the websocket
+// address of the browser.
+func (f finder) discover(ctx context.Context, urlstr string, u *url.URL, secure bool) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
 
-	if strings.Contains(urlstr, "/devtools/browser/") {
-		return forceIP(lctx, urlstr)
+	// The request has the path "/json/version" and no query, user or
+	// fragment.
+	d := &url.URL{Scheme: "http", Host: u.Host, Path: "/json/version"}
+	if secure {
+		d.Scheme = "https"
+	} else {
+		// Since Chrome 66, the debugging port refuses a "Host" header that
+		// is not an IP address or "localhost".
+		host, err := f.resolveHost(ctx, u.Hostname())
+		if err != nil {
+			return "", err
+		}
+		d.Host = joinHostPort(host, u.Port())
 	}
-
-	// replace the scheme and path to construct a URL like:
-	// http://127.0.0.1:9222/json/version
-	u, err := url.Parse(urlstr)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.String(), nil)
 	if err != nil {
 		return "", err
 	}
-	u.Scheme = "http"
-	host, port, err := net.SplitHostPort(u.Host)
-	if err != nil {
-		return "", err
-	}
-	host, err = resolveHost(ctx, host)
-	if err != nil {
-		return "", err
-	}
-	u.Host = net.JoinHostPort(host, port)
-	u.Path = "/json/version"
-
-	// to get "webSocketDebuggerUrl" in the response
-	req, err := http.NewRequestWithContext(lctx, "GET", u.String(), nil)
-	if err != nil {
-		return "", err
-	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := f.client.Do(req)
 	if err != nil {
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		// Chrome always answers. This is another service, and the address
+		// is its websocket.
+		return urlstr, nil
+	}
+	// Chrome makes the address from the "Host" header of the request. For
+	// example, with a container that publishes the port 9222 of Chrome as
+	// 9000, the answer of "http://127.0.0.1:9000/json/version" has
+	// "ws://127.0.0.1:9000/devtools/browser/...".
+	var v struct {
+		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&v); err != nil {
+		return "", fmt.Errorf("reading %s: %w", d, err)
+	}
+	if v.WebSocketDebuggerURL == "" {
+		return "", fmt.Errorf("reading %s: no webSocketDebuggerUrl", d)
+	}
+	return v.WebSocketDebuggerURL, nil
+}
 
-	var result map[string]any
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+// resolveHost returns an IP address of host. An IP address and "localhost"
+// stay as they are.
+func (f finder) resolveHost(ctx context.Context, host string) (string, error) {
+	if host == "localhost" || net.ParseIP(host) != nil {
+		return host, nil
+	}
+	addrs, err := f.lookupIP(ctx, host)
+	if err != nil {
 		return "", err
 	}
-	// the browser will construct the debugger URL using the "host" header of
-	// the /json/version request. For example, run headless-shell in a container:
-	//     docker run -d -p 9000:9222 chromedp/headless-shell:latest
-	// then:
-	//     curl http://127.0.0.1:9000/json/version
-	// and the websocket debugger URL will be something like:
-	// ws://127.0.0.1:9000/devtools/browser/...
-	wsURL := result["webSocketDebuggerUrl"].(string)
-	return wsURL, nil
+	if len(addrs) == 0 {
+		return "", &net.DNSError{Err: "no addresses", Name: host, IsNotFound: true}
+	}
+	return addrs[0].IP.String(), nil
+}
+
+// joinHostPort joins host and port as the host of a URL. The port can be
+// empty.
+func joinHostPort(host, port string) string {
+	if port != "" {
+		return net.JoinHostPort(host, port)
+	}
+	if strings.Contains(host, ":") {
+		return "[" + host + "]"
+	}
+	return host
+}
+
+// redactURL returns urlstr with no user, query or fragment, for an error
+// message. A hosted address can hold a token in its query.
+func redactURL(urlstr string) string {
+	u, err := url.Parse(urlstr)
+	if err != nil {
+		return "the websocket address"
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
 }

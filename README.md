@@ -235,9 +235,11 @@ defer cancel()
 title, err := chromedp.Run(ctx, chromedp.Title())
 ```
 
-A hosted service can need a header on the websocket request. Give the full
-address of the browser and the options `remote.NoModifyURL` and
-`remote.WithDialHTTPHeader`.
+With a bare address of the debugging port, such as `ws://127.0.0.1:9222/`,
+the allocator asks the port for the websocket address of the browser. A
+complete address, such as the address of a hosted service with a path or a
+query of its own, is used as it is. A hosted service can need a header on the
+websocket request. Set it with `remote.WithDialHTTPHeader`.
 
 ## Frequently Asked Questions
 

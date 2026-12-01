@@ -241,7 +241,8 @@ func TestAllocatorDialHTTPHeader(t *testing.T) {
 	t.Parallel()
 
 	url, headers := headerServer(t)
-	allocCtx, cancel := NewAllocator(context.Background(), url, NoModifyURL,
+	// A complete address, which the allocator dials as it is.
+	allocCtx, cancel := NewAllocator(context.Background(), url+"/session?token=T",
 		WithDialHTTPHeader(http.Header{"Authorization": {"Bearer remote"}}))
 	defer cancel()
 	ctx, cancel := chromedp.NewContext(allocCtx)

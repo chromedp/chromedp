@@ -43,8 +43,6 @@ func TestAllocator(t *testing.T) {
 	tests := []struct {
 		name      string
 		modifyURL func(wsURL string) string
-		opts      []Option
-		wantErr   string
 	}{
 		{
 			name:      "original wsURL",
@@ -83,22 +81,20 @@ func TestAllocator(t *testing.T) {
 			},
 		},
 		{
-			name: "NoModifyURL",
+			name: "detect from json/version",
 			modifyURL: func(wsURL string) string {
-				return wsURL[0:strings.Index(wsURL, "devtools")]
+				return "http" + wsURL[2:strings.Index(wsURL, "devtools")] + "json/version"
 			},
-			opts:    []Option{NoModifyURL},
-			wantErr: "could not dial",
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			testAllocator(t, test.modifyURL, test.wantErr, test.opts)
+			testAllocator(t, test.modifyURL)
 		})
 	}
 }
 
-func testAllocator(t *testing.T, modifyURL func(wsURL string) string, wantErr string, opts []Option) {
+func testAllocator(t *testing.T, modifyURL func(wsURL string) string) {
 	tempDir := t.TempDir()
 
 	procCtx, procCancel := context.WithCancel(context.Background())
@@ -136,7 +132,7 @@ func testAllocator(t *testing.T, modifyURL func(wsURL string) string, wantErr st
 	if err != nil {
 		t.Fatal(err)
 	}
-	allocCtx, allocCancel := NewAllocator(context.Background(), modifyURL(wsURL), opts...)
+	allocCtx, allocCancel := NewAllocator(context.Background(), modifyURL(wsURL))
 	defer allocCancel()
 
 	taskCtx, taskCancel := chromedp.NewContext(allocCtx,
@@ -146,15 +142,6 @@ func testAllocator(t *testing.T, modifyURL func(wsURL string) string, wantErr st
 
 	{
 		infos, err := chromedp.Targets(taskCtx)
-		if len(wantErr) > 0 {
-			if err == nil || !strings.Contains(err.Error(), wantErr) {
-				t.Fatalf("\ngot error:\n\t%v\nwant error contains:\n\t%s", err, wantErr)
-			}
-
-			procCancel()
-			cmd.Wait()
-			return
-		}
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -15,25 +15,26 @@ import (
 const defaultDialTimeout = 10 * time.Second
 
 // NewAllocator creates a new context with an [Allocator]. Use it with
-// chromedp.NewContext. The url must point to the websocket address of the
-// browser, such as "ws://127.0.0.1:$PORT/devtools/browser/...".
+// chromedp.NewContext. The url is the address of a browser, in one of these
+// forms:
 //
-// If the url does not contain "/devtools/browser/", NewAllocator tries to find
-// the correct url. It sends a request to "http://$HOST:$PORT/json/version".
-//
-// NewAllocator accepts urls of these formats:
-//   - ws://127.0.0.1:9222/
-//   - http://127.0.0.1:9222/
-//
-// It does not accept "ws://127.0.0.1:9222/devtools/browser/", because the
-// allocator does not try to modify it and it is invalid.
-//
-// Use [NoModifyURL] to stop NewAllocator from changing the url.
+//   - The bare address of the debugging port of Chrome, such as
+//     "ws://127.0.0.1:9222" or "http://127.0.0.1:9222/". It has no query, and
+//     its path is "", "/", "/json" or "/json/version". The allocator sends a
+//     request to "/json/version" of the port, with "https" for "wss" and
+//     "https", and "http" otherwise, and connects to the websocket address in
+//     the answer. If the answer is not 200 OK, the allocator connects to the
+//     url as it is.
+//   - The websocket address of Chrome, such as
+//     "ws://127.0.0.1:9222/devtools/browser/ID". The allocator connects to it.
+//     With "ws", it first replaces a host name with its IP address, because
+//     Chrome refuses a "Host" header that is not an IP address or "localhost".
+//   - Any other address, with another path or a query, such as the address of
+//     a hosted browser service. The allocator connects to it as it is.
 func NewAllocator(parent context.Context, url string, opts ...Option) (context.Context, context.CancelFunc) {
 	a := &Allocator{
-		wsURL:         url,
-		modifyURLFunc: modifyURL,
-		dialTimeout:   defaultDialTimeout,
+		wsURL:       url,
+		dialTimeout: defaultDialTimeout,
 	}
 	for _, o := range opts {
 		o(a)
@@ -47,8 +48,7 @@ type Option = func(*Allocator)
 // Allocator is a chromedp.Allocator which connects to an already running Chrome
 // process through a websocket URL.
 type Allocator struct {
-	wsURL         string
-	modifyURLFunc func(ctx context.Context, wsURL string) (string, error)
+	wsURL string
 
 	// dialHTTPHeader is set by WithDialHTTPHeader. Allocate sends it with the
 	// websocket handshake.
@@ -66,13 +66,9 @@ func (a *Allocator) Allocate(ctx context.Context, opts ...chromedp.BrowserOption
 		return nil, chromedp.ErrInvalidContext
 	}
 
-	wsURL := a.wsURL
-	if a.modifyURLFunc != nil {
-		var err error
-		wsURL, err = a.modifyURLFunc(ctx, wsURL)
-		if err != nil {
-			return nil, fmt.Errorf("modifying the websocket address: %w", err)
-		}
+	wsURL, err := modifyURL(ctx, a.wsURL)
+	if err != nil {
+		return nil, fmt.Errorf("finding the websocket address: %w", err)
 	}
 
 	// Use a different context for the websocket, so that we can close the
@@ -98,7 +94,7 @@ func (a *Allocator) Allocate(ctx context.Context, opts ...chromedp.BrowserOption
 	}
 	conn, err := DialContext(dialCtx, wsURL, dialOpts...)
 	if err != nil {
-		return nil, fmt.Errorf("could not dial %q: %w", wsURL, err)
+		return nil, fmt.Errorf("could not dial %q: %w", redactURL(wsURL), err)
 	}
 	return chromedp.NewBrowserTransport(wctx, conn, opts...)
 }
@@ -120,11 +116,11 @@ func (a *Allocator) Attaches() bool {
 // no effect.
 //
 // The headers go with the websocket request only. The request to
-// "/json/version", which NewAllocator sends to find the websocket address, has
-// no headers. When the service needs headers, give it the full websocket address
-// and use [NoModifyURL]. For example:
+// "/json/version", which NewAllocator sends for a bare address, has no
+// headers. Give a hosted service its complete websocket address, which the
+// allocator connects to as it is. For example:
 //
-//	remote.NewAllocator(ctx, wsURL, remote.NoModifyURL,
+//	remote.NewAllocator(ctx, wsURL,
 //		remote.WithDialHTTPHeader(http.Header{
 //			"Authorization": {"Bearer " + token},
 //		}))
@@ -141,10 +137,4 @@ func WithDialTimeout(d time.Duration) Option {
 	return func(a *Allocator) {
 		a.dialTimeout = d
 	}
-}
-
-// NoModifyURL is an [Option] that prevents the allocator from modifying the
-// websocket debugger URL passed to it.
-func NoModifyURL(a *Allocator) {
-	a.modifyURLFunc = nil
 }

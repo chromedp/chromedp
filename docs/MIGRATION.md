@@ -242,7 +242,7 @@ The first column has the old name and the second column has the new name.
 | `chromedp.RemoteAllocator` | `remote.Allocator` |
 | `chromedp.RemoteAllocatorOption` | `remote.Option` |
 | `chromedp.WithRemoteDialHTTPHeader(h)` | `remote.WithDialHTTPHeader(h)` |
-| `chromedp.NoModifyURL` | `remote.NoModifyURL` |
+| `chromedp.NoModifyURL` | `remote.NoModifyURL`, removed in v0.24.2 |
 | `chromedp.WebSocket` | `remote.WebSocket` |
 | `chromedp.WithKeepOpen()` | `remote.WithKeepOpen()` |
 | `chromedp.Conn` | `remote.Conn` |
@@ -335,3 +335,7 @@ require github.com/chromedp/chromedp/remote v0.2.0
 While the file keeps the line, Go reports an ambiguous import, because the old module and the core module both have the package `github.com/chromedp/chromedp/remote`. Run `go mod tidy` to remove the line. Then run `go get github.com/chromedp/chromedp@v0.21.0`. The dependencies `gobwas/ws`, `gobwas/httphead`, `gobwas/pool` and `golang.org/x/sys` leave the build of the program, unless the program needs them for another reason. See `docs/decisions/2026-10-11-remote-is-a-package-of-the-core-module.md`.
 
 The error values of a normal close are the same as before. `Conn.Read` returns `io.EOF` when the browser closes the connection with the code 1000 or 1001. A close with another code now gives an error that has the code and the reason.
+
+## The remote allocator keeps a complete address
+
+From v0.24.2, `remote.NewAllocator` changes only a bare address of the debugging port of Chrome, such as `ws://127.0.0.1:9222/`. An address with a path or a query of its own, such as the address of a hosted service, is used as it is. A `wss` address keeps its host name. The option `remote.NoModifyURL` is gone. Remove it from the call of `remote.NewAllocator`. See `docs/decisions/2026-12-02-rewrite-only-a-bare-address-of-a-browser.md`.

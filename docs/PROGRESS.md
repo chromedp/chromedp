@@ -5,9 +5,16 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes in v0.24.2
+
+These changes are in the release v0.24.2. Each one has its own test.
+
+- Changed: `remote.NewAllocator` asks `/json/version` only for a bare address of the debugging port of Chrome, with no query and a path of `""`, `/`, `/json` or `/json/version`. It asks over `https` for `wss`, and with no query. If the answer is not 200 OK, it uses the address as it is. It uses any other address as it is, so the complete address of a hosted service works with no option. It replaces a host name with an IP address only for `ws`, never for `wss`. The error of a failed dial no longer shows the query of the address, which can hold a token. The discussion 1650 reported the case. The decision is in `decisions/2026-12-02-rewrite-only-a-bare-address-of-a-browser.md`.
+- Removed: `remote.NoModifyURL`. No address needs it.
+
 ## Changes after v0.24.0
 
-These changes are not in a release yet. Each one has its own test.
+These changes are in the release v0.24.1. Each one has its own test.
 
 - Fixed: an attach to a target that exists, with `WithTargetID`, raced with the DOM events of the page. `newTarget` walked the document into the nodes of the frame on the goroutine of the caller, under the lock of the frame, while `domEvent` read the nodes on the goroutine of the target without that lock. `domEvent` now reads the nodes only under the lock. arthurdls reported it in the discussion 1649, with the fake browser that `TestAttachWhileDOMEventsArrive` uses.
 

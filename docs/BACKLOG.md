@@ -38,14 +38,6 @@ died on its own. `Cancel` still returns only the errors of its own work. Make
 `Cancel` return the exit error too. The error is known only after the process
 is reaped, so the code must wait for it with a bound.
 
-### Send the headers of a remote allocator to the version request
-
-`remote.WithDialHTTPHeader` sets the headers of the websocket request only. The
-request to `/json/version`, which `remote.NewAllocator` sends when the address
-has no `/devtools/browser/` part, has none. A service that needs a header on
-both requests needs `remote.NoModifyURL` today. Ask the maintainer whether the option
-must cover the version request too.
-
 ### Keep the URL of a frame after a navigation in the same document
 
 The target ignores `Page.navigatedWithinDocument`, so `Frame.URL` keeps the

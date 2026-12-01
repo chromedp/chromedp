@@ -105,7 +105,6 @@ func ExampleWithDialHTTPHeader() {
 	header := http.Header{"Authorization": {"Bearer " + os.Getenv("BROWSER_TOKEN")}}
 
 	allocCtx, cancel := remote.NewAllocator(context.Background(), wsURL,
-		remote.NoModifyURL,
 		remote.WithDialHTTPHeader(header),
 	)
 	defer cancel()

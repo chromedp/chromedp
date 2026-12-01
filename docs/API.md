@@ -520,12 +520,11 @@ chromedp.WaitClosed(ctx)
 
 ### 15. Connect to a remote browser that needs headers
 
-A hosted browser service can need a header, such as `Authorization`, on the websocket request. `remote.WithDialHTTPHeader` sets the headers of a remote allocator, and `remote.WithConnHTTPHeader` is the same option for `remote.DialContext`. The headers go with the websocket request only. The request to `/json/version` has none, so give the allocator the full websocket address and use `remote.NoModifyURL`. The remote allocator is in the package `github.com/chromedp/chromedp/remote`.
+A hosted browser service can need a header, such as `Authorization`, on the websocket request. `remote.WithDialHTTPHeader` sets the headers of a remote allocator, and `remote.WithConnHTTPHeader` is the same option for `remote.DialContext`. The headers go with the websocket request only. The request to `/json/version`, which the allocator sends for a bare address such as `ws://127.0.0.1:9222/`, has none. Give the allocator the complete websocket address of the service. The allocator uses an address with a path or a query of its own as it is. The remote allocator is in the package `github.com/chromedp/chromedp/remote`.
 
 ```go
 header := http.Header{"Authorization": {"Bearer " + token}}
 allocCtx, cancel := remote.NewAllocator(context.Background(), wsURL,
-	remote.NoModifyURL,
 	remote.WithDialHTTPHeader(header),
 )
 defer cancel()
@@ -1336,7 +1335,6 @@ The package `github.com/chromedp/chromedp/remote` holds the code that needs a we
 ```go
 var ErrInvalidMessage = errors.New("invalid websocket message")
 func NewAllocator(parent context.Context, url string, opts ...Option) (context.Context, context.CancelFunc)
-func NoModifyURL(a *Allocator)
 func WebSocket(a *chromedp.ExecAllocator)
 func WithKeepOpen() chromedp.ContextOption
 

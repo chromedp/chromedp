@@ -51,10 +51,10 @@ func TestDialTimeout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		url := "ws://" + l.(*net.TCPListener).Addr().String()
+		url := "ws://" + l.(*net.TCPListener).Addr().String() + "/devtools/browser/test"
 		defer l.Close()
 
-		allocCtx, cancel := NewAllocator(t.Context(), url, NoModifyURL, WithDialTimeout(time.Microsecond))
+		allocCtx, cancel := NewAllocator(t.Context(), url, WithDialTimeout(time.Microsecond))
 		defer cancel()
 		ctx, cancel := chromedp.NewContext(allocCtx)
 		defer cancel()
@@ -72,7 +72,7 @@ func TestDialTimeout(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		url := "ws://" + l.(*net.TCPListener).Addr().String()
+		url := "ws://" + l.(*net.TCPListener).Addr().String() + "/devtools/browser/test"
 		defer l.Close()
 		go func() {
 			conn, err := l.Accept()
@@ -81,7 +81,7 @@ func TestDialTimeout(t *testing.T) {
 			}
 		}()
 
-		allocCtx, cancel := NewAllocator(t.Context(), url, NoModifyURL, WithDialTimeout(0))
+		allocCtx, cancel := NewAllocator(t.Context(), url, WithDialTimeout(0))
 		defer cancel()
 		ctx, cancel := chromedp.NewContext(allocCtx)
 		defer cancel()
