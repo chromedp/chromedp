@@ -31,6 +31,10 @@ const defaultDialTimeout = 10 * time.Second
 //     Chrome refuses a "Host" header that is not an IP address or "localhost".
 //   - Any other address, with another path or a query, such as the address of
 //     a hosted browser service. The allocator connects to it as it is.
+//
+// An error of the allocator, and the errors that it wraps, do not show the
+// user, the query or the fragment of the url, because a query can hold a
+// token. An url that does not parse gives its reason with no quoted text.
 func NewAllocator(parent context.Context, url string, opts ...Option) (context.Context, context.CancelFunc) {
 	a := &Allocator{
 		wsURL:       url,

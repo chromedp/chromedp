@@ -5,6 +5,12 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes after v0.24.2
+
+These changes are not in a release yet. Each one has its own test.
+
+- Fixed: the error of a failed dial in `remote` still showed the token of the address in two cases. When the address did not parse, for example with a newline at its end or a port that is not a number, the error of `url.Parse` quoted the whole address. The error of the dialer quoted the address too, as `Get "http://...?token=T"`, so redacting only the outer message was not enough. Now `NewAllocator` and `DialContext` parse the address first, and `WebSocket` gets it through `DialContext`. An address that does not parse gives its reason with no quoted text, such as `invalid port "…" after host`, because a part of a password can sit in that text. The dialer in `remote/internal/websocket` redacts at the source: its messages, and the `*url.Error` that it wraps, hold the address with no user, query or fragment, with the original `ws` or `wss` scheme. `errors.Is` and `errors.As` still find the cause. The body of a response that is not 101 is shown as the server sent it, and is not redacted. The decision `decisions/2026-12-02-rewrite-only-a-bare-address-of-a-browser.md` already promises that the error hides the query. A port of the rule to another library found the two cases.
+
 ## Changes in v0.24.2
 
 These changes are in the release v0.24.2. Each one has its own test.

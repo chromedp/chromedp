@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/chromedp/chromedp/remote/internal/websocket"
 )
 
 // discoveryTimeout is how long the request to "/json/version" can take.
@@ -47,7 +49,7 @@ func modifyURL(ctx context.Context, urlstr string) (string, error) {
 
 // find implements [modifyURL].
 func (f finder) find(ctx context.Context, urlstr string) (string, error) {
-	u, err := url.Parse(urlstr)
+	u, err := parseAddress(urlstr)
 	if err != nil {
 		return "", err
 	}
@@ -161,10 +163,11 @@ func joinHostPort(host, port string) string {
 // redactURL returns urlstr with no user, query or fragment, for an error
 // message. A hosted address can hold a token in its query.
 func redactURL(urlstr string) string {
-	u, err := url.Parse(urlstr)
-	if err != nil {
-		return "the websocket address"
-	}
-	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
-	return u.String()
+	return websocket.RedactURL(urlstr)
+}
+
+// parseAddress parses the address of a browser. When the address does not
+// parse, the error keeps the reason and drops the text that it quotes.
+func parseAddress(urlstr string) (*url.URL, error) {
+	return websocket.ParseAddress(urlstr)
 }

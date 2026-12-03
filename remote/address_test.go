@@ -8,12 +8,15 @@ import (
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/chromedp/chromedp"
+	"github.com/chromedp/chromedp/remote/internal/websocket"
 )
 
 // fakeWS is the websocket address that the fake debugging port gives.
@@ -342,5 +345,234 @@ func TestAllocatorErrorHidesQuery(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "secret") {
 		t.Fatalf("the error holds the token: %v", err)
+	}
+}
+
+// closedPort returns a port that nothing listens on.
+func closedPort(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(l.Addr().String())
+	l.Close()
+	return port
+}
+
+// entryPoints are the funcs of the package that take the address of a browser
+// from a user. Each one returns the error of the address.
+var entryPoints = map[string]func(t *testing.T, addr string) error{
+	"modifyURL": func(t *testing.T, addr string) error {
+		_, err := modifyURL(t.Context(), addr)
+		return err
+	},
+	"DialContext": func(t *testing.T, addr string) error {
+		_, err := DialContext(t.Context(), addr)
+		return err
+	},
+	"NewAllocator": func(t *testing.T, addr string) error {
+		allocCtx, allocCancel := NewAllocator(t.Context(), addr)
+		defer allocCancel()
+		ctx, cancel := chromedp.NewContext(allocCtx)
+		defer cancel()
+		return chromedp.Do(ctx)
+	},
+	"WebSocket": func(t *testing.T, addr string) error {
+		_, err := dial(t.Context(), addr)
+		return err
+	},
+}
+
+// checkChain fails the test when the message of err, or of an error that it
+// wraps, or the address in a *url.Error of the chain, shows one of the secrets.
+func checkChain(t *testing.T, err error, secrets []string) {
+	t.Helper()
+	var walk func(error)
+	walk = func(e error) {
+		if e == nil {
+			return
+		}
+		for _, secret := range secrets {
+			if strings.Contains(e.Error(), secret) {
+				t.Errorf("an error of the chain (%T) shows %q: %v", e, secret, e)
+			}
+		}
+		var uerr *url.Error
+		if errors.As(e, &uerr) {
+			for _, secret := range secrets {
+				if strings.Contains(uerr.URL, secret) {
+					t.Errorf("the address of a *url.Error shows %q: %q", secret, uerr.URL)
+				}
+			}
+		}
+		switch u := e.(type) {
+		case interface{ Unwrap() error }:
+			walk(u.Unwrap())
+		case interface{ Unwrap() []error }:
+			for _, c := range u.Unwrap() {
+				walk(c)
+			}
+		}
+	}
+	walk(err)
+}
+
+// TestEntryPointsHideAnAddressThatDoesNotParse checks that the error of an
+// address that url.Parse refuses keeps its reason and shows no part of the
+// address.
+func TestEntryPointsHideAnAddressThatDoesNotParse(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name, addr, want string
+		secrets          []string
+	}{
+		{"newline", "wss://h.example/session?token=SECRET\n", "invalid control character",
+			[]string{"SECRET", "h.example"}},
+		{"port", "wss://h.example:x/session?token=SECRET", `invalid port "…" after host`,
+			[]string{"SECRET", "h.example", ":x"}},
+		{"user and port", "wss://user:PASSWORD@h.example:x/session?token=SECRET", `invalid port "…" after host`,
+			[]string{"SECRET", "PASSWORD", "user", "h.example"}},
+		{"slash in the password", "wss://user:ab/cd@h.example/session?token=SECRET", `invalid port "…" after host`,
+			[]string{"SECRET", "ab", "cd", "user", "h.example"}},
+		{"query mark in the password", "wss://user:12ab?cd@h.example/session?token=SECRET", `invalid port "…" after host`,
+			[]string{"SECRET", "12ab", "cd", "user", "h.example"}},
+		{"bad escape in the password", "wss://user:p%zzw@h.example/session?token=SECRET", `invalid URL escape "…"`,
+			[]string{"SECRET", "zz", "user", "h.example"}},
+	} {
+		for name, call := range entryPoints {
+			t.Run(test.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+
+				err := call(t, test.addr)
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				checkChain(t, err, test.secrets)
+				if !strings.Contains(err.Error(), test.want) {
+					t.Errorf("got %q, want the reason %q", err, test.want)
+				}
+			})
+		}
+	}
+}
+
+// TestEntryPointsHideAnAddressThatFailsToDial checks that no error of a dial
+// that fails, and no error that it wraps, shows the user, the password or the
+// query, and that the errors still wrap the cause.
+func TestEntryPointsHideAnAddressThatFailsToDial(t *testing.T) {
+	t.Parallel()
+
+	port := closedPort(t)
+	for _, test := range []struct {
+		name, addr string
+		secrets    []string
+	}{
+		{
+			"user and password",
+			"ws://user:pass@127.0.0.1:" + port + "/devtools/browser/x?token=SECRET",
+			[]string{"SECRET", "pass", "user", "token="},
+		},
+		{
+			"quote in the query",
+			"ws://127.0.0.1:" + port + "/devtools/browser/x?token=SECRET\"MORE",
+			[]string{"SECRET", "MORE", "token="},
+		},
+		{
+			"wss with a fragment",
+			"wss://user:pass@127.0.0.1:" + port + "/session?token=SECRET#FRAGMENT",
+			[]string{"SECRET", "pass", "user", "FRAGMENT", "token="},
+		},
+		{
+			"wss with a quote and a fragment",
+			"wss://127.0.0.1:" + port + "/session?token=SECRET\"MORE#FRAGMENT",
+			[]string{"SECRET", "MORE", "FRAGMENT", "token="},
+		},
+		{
+			"encoded user",
+			"ws://us%40er:p%3Ass@127.0.0.1:" + port + "/session?token=SECRET",
+			[]string{"SECRET", "p%3Ass", "p:ss", "us%40er", "us@er", "token="},
+		},
+	} {
+		for name, call := range entryPoints {
+			if name == "modifyURL" {
+				// It does not dial.
+				continue
+			}
+			t.Run(test.name+"/"+name, func(t *testing.T) {
+				t.Parallel()
+
+				err := call(t, test.addr)
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				checkChain(t, err, test.secrets)
+				// The rest of the message stays.
+				if !strings.Contains(err.Error(), "127.0.0.1:"+port) {
+					t.Errorf("the error lost the host and port of the address: %v", err)
+				}
+				if runtime.GOOS != "windows" && !errors.Is(err, syscall.ECONNREFUSED) {
+					t.Errorf("errors.Is does not find ECONNREFUSED: %v", err)
+				}
+				var opErr *net.OpError
+				if !errors.As(err, &opErr) {
+					t.Errorf("errors.As does not find a *net.OpError: %v", err)
+				}
+				var uerr *url.Error
+				if !errors.As(err, &uerr) {
+					t.Errorf("errors.As does not find a *url.Error: %v", err)
+				}
+			})
+		}
+	}
+}
+
+// TestDialErrorKeepsOtherText checks that the error of a dial shows the text
+// around the address as it is, and that the body of a response that is not 101
+// is as the server sent it.
+func TestDialErrorKeepsOtherText(t *testing.T) {
+	t.Parallel()
+
+	// The scheme is not ws or wss, so the dialer quotes the address in the
+	// message with no other part of the dial.
+	addr := "http://user:pass@127.0.0.1:1/devtools/browser/x?token=SECRET"
+	_, err := DialContext(t.Context(), addr)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	checkChain(t, err, []string{"SECRET", "pass", "user", "token="})
+	if !strings.Contains(err.Error(), "is not ws or wss") {
+		t.Errorf("the error lost its own text: %v", err)
+	}
+	if !errors.Is(err, websocket.ErrHandshake) {
+		t.Errorf("errors.Is does not find ErrHandshake: %v", err)
+	}
+
+	// An address with no host.
+	_, err = DialContext(t.Context(), "ws:///x?token=SECRET")
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	checkChain(t, err, []string{"SECRET", "token="})
+	if !errors.Is(err, websocket.ErrHandshake) {
+		t.Errorf("errors.Is does not find ErrHandshake: %v", err)
+	}
+
+	// A server that names a part of the address in its answer gets no change.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "try 127.0.0.1:9/devtools/browser/x and token=other", http.StatusTeapot)
+	}))
+	defer srv.Close()
+	addr = "ws://" + srv.Listener.Addr().String() + "/devtools/browser/x?token=SECRET"
+	_, err = DialContext(t.Context(), addr)
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	checkChain(t, err, []string{"SECRET"})
+	for _, kept := range []string{"try 127.0.0.1:9/devtools/browser/x and token=other", "418"} {
+		if !strings.Contains(err.Error(), kept) {
+			t.Errorf("the error lost %q: %v", kept, err)
+		}
 	}
 }

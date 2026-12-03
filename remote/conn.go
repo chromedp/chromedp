@@ -52,7 +52,11 @@ type Conn struct {
 	debugf func(string, ...any)
 }
 
-// DialContext dials the websocket URL.
+// DialContext dials the websocket URL. The errors of the dial, and the errors
+// that they wrap, do not show the user, the query or the fragment of the
+// address, because a query can hold a token. An address that does not parse
+// gives its reason with no quoted text. The errors still wrap the cause of the
+// dial, so errors.Is and errors.As find it.
 func DialContext(ctx context.Context, urlstr string, opts ...DialOption) (*Conn, error) {
 	// apply opts, as the dial needs the header
 	c := &Conn{}

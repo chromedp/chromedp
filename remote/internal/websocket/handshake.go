@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -72,9 +73,9 @@ type Dialer struct {
 // no proxy, and it does not follow a redirect. The context limits the dial.
 // When Dial returns, the context has no effect on the connection.
 func (d *Dialer) Dial(ctx context.Context, address string) (*Conn, error) {
-	u, err := url.Parse(address)
+	u, err := ParseAddress(address)
 	if err != nil {
-		return nil, fmt.Errorf("parsing the websocket address: %w", err)
+		return nil, err
 	}
 	switch u.Scheme {
 	case "ws":
@@ -82,10 +83,10 @@ func (d *Dialer) Dial(ctx context.Context, address string) (*Conn, error) {
 	case "wss":
 		u.Scheme = "https"
 	default:
-		return nil, fmt.Errorf("%w: the scheme of %q is not ws or wss", ErrHandshake, address)
+		return nil, fmt.Errorf("%w: the scheme of %q is not ws or wss", ErrHandshake, RedactURL(address))
 	}
 	if u.Host == "" {
-		return nil, fmt.Errorf("%w: the address %q has no host", ErrHandshake, address)
+		return nil, fmt.Errorf("%w: the address %q has no host", ErrHandshake, RedactURL(address))
 	}
 	u.Fragment = ""
 
@@ -136,6 +137,13 @@ func (d *Dialer) Dial(ctx context.Context, address string) (*Conn, error) {
 		// the same error value.
 		if strings.Contains(err.Error(), "server closed idle connection") {
 			err = fmt.Errorf("%w: %w", io.EOF, err)
+		}
+		// The error of net/http holds the address of the request, with its
+		// query and its user. It belongs to this dial, so the dialer sets
+		// the address with no user, query or fragment.
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			uerr.URL = RedactURL(address)
 		}
 		return nil, fmt.Errorf("sending the handshake request: %w", err)
 	}
@@ -286,4 +294,36 @@ func newTransport(d *Dialer, rec *connRecorder) *http.Transport {
 			return c, err
 		},
 	}
+}
+
+// quoted matches a quoted string of an error, with its escapes.
+var quoted = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
+
+// ParseAddress parses the address of a browser. When the address does not
+// parse, the error keeps the reason and drops the text that it quotes, because
+// the error of [url.Parse] quotes the whole address, and a part of the address
+// can hold a token or a password. For example, "invalid port ":ab" after host"
+// becomes "invalid port "…" after host".
+func ParseAddress(address string) (*url.URL, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		reason := "the address does not parse"
+		var uerr *url.Error
+		if errors.As(err, &uerr) {
+			reason = quoted.ReplaceAllString(uerr.Err.Error(), `"…"`)
+		}
+		return nil, errors.New("the websocket address is not a valid URL: " + reason)
+	}
+	return u, nil
+}
+
+// RedactURL returns address with no user, query or fragment, for an error
+// message. A hosted address can hold a token in its query.
+func RedactURL(address string) string {
+	u, err := url.Parse(address)
+	if err != nil {
+		return "the websocket address"
+	}
+	u.User, u.RawQuery, u.ForceQuery, u.Fragment, u.RawFragment = nil, "", false, "", ""
+	return u.String()
 }
