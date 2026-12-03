@@ -66,7 +66,9 @@ leaves every other address as the user gave it.
    it is, so no address needs it. The package is not at v1, so the API can
    lose a name that has no use.
 5. The error of a failed dial shows the address with no user, query or
-   fragment, because a query can hold a token.
+   fragment, because a query can hold a token. v0.24.3 applies the rule in
+   the dialer too, so the errors that the error wraps hide the address. An
+   address that does not parse gives its reason with no quoted text.
 
 One case is not covered. A plain `ws` proxy that routes by host name, with a
 `/devtools/browser/` path, gets an IP address in place of its name. Chrome

@@ -302,8 +302,13 @@ var quoted = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
 // ParseAddress parses the address of a browser. When the address does not
 // parse, the error keeps the reason and drops the text that it quotes, because
 // the error of [url.Parse] quotes the whole address, and a part of the address
-// can hold a token or a password. For example, "invalid port ":ab" after host"
-// becomes "invalid port "…" after host".
+// can hold a token or a password. For example, the reason
+//
+//	invalid port ":ab" after host
+//
+// becomes
+//
+//	invalid port "…" after host
 func ParseAddress(address string) (*url.URL, error) {
 	u, err := url.Parse(address)
 	if err != nil {
