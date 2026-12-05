@@ -138,6 +138,11 @@ type Context struct {
 	// allocated is closed when an allocated browser stops completely. It is
 	// nil when no browser needs allocation.
 	allocated chan struct{}
+	// allocErr is the error of a browser start that failed. The context
+	// returns it again and does not start another browser. A browser that
+	// started and then failed still closes allocated when its process exits,
+	// and a second start closes allocated again.
+	allocErr error
 	// cancelErr is the first error that the cancellation of this context met.
 	// For example, the context failed to delete the temporary user data
 	// directory of a browser.
@@ -403,6 +408,9 @@ func initContextBrowser(ctx context.Context) (*Context, error) {
 		return nil, ErrInvalidContext
 	}
 	if c.Browser == nil {
+		if c.allocErr != nil {
+			return nil, c.allocErr
+		}
 		attach := isAttacher(c.Allocator)
 		if attach && !c.attachReleased {
 			// The allocator starts no process, so nothing waits for the
@@ -412,6 +420,7 @@ func initContextBrowser(ctx context.Context) (*Context, error) {
 		}
 		b, err := c.Allocator.Allocate(ctx, c.browserOpts...)
 		if err != nil {
+			c.allocErr = err
 			return nil, err
 		}
 		c.Browser = b

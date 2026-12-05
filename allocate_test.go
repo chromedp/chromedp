@@ -336,6 +336,33 @@ func TestExecAllocatorMissingWebsocketAddr(t *testing.T) {
 	}
 }
 
+// TestExecAllocatorFailedStartIsFinal checks that a context whose browser
+// started and then failed returns the same error on the next action, and does
+// not start a second browser. Before, the second start closed the channel
+// allocated a second time when its browser exited, and the program panicked.
+func TestExecAllocatorFailedStartIsFinal(t *testing.T) {
+	t.Parallel()
+
+	allocCtx, allocCancel := NewExecAllocator(context.Background(),
+		// As in TestExecAllocatorMissingWebsocketAddr, Chrome starts and
+		// exits straight away.
+		append([]ExecAllocatorOption{WithDialer(stubDialer), Flag("remote-debugging-pipe", true)},
+			allocOpts...)...)
+	ctx, cancel := NewContext(allocCtx)
+
+	first := Do(ctx)
+	if first == nil {
+		t.Fatal("want an error from a browser that exits at start, got nil")
+	}
+	if second := Do(ctx); second != first {
+		t.Errorf("want the second action to return the first error %q, got %q", first, second)
+	}
+	cancel()
+	// The allocator waits for every browser process it started. With a
+	// second start, the program panics here, when that process exits.
+	allocCancel()
+}
+
 func TestCombinedOutput(t *testing.T) {
 	t.Parallel()
 
