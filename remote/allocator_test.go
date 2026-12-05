@@ -7,10 +7,14 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -209,4 +213,48 @@ func testAllocator(t *testing.T, modifyURL func(wsURL string) string) {
 		t.Fatalf("did not expect a standard context error: %v", err)
 	}
 	cmd.Wait()
+}
+
+// TestAllocatorRetriesAFailedAttach checks that a context of the remote
+// allocator tries again after an attach that failed. The proxy refuses the
+// first websocket request, and forwards the next ones to Chrome. A context
+// keeps the error of a failed start only for an allocator that starts a
+// process.
+func TestAllocatorRetriesAFailedAttach(t *testing.T) {
+	t.Parallel()
+
+	chromeWS, err := url.Parse(startChrome(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := &httputil.ReverseProxy{Rewrite: func(pr *httputil.ProxyRequest) {
+		pr.Out.URL.Scheme = "http"
+		pr.Out.URL.Host = chromeWS.Host
+		pr.Out.URL.Path = chromeWS.Path
+		// Chrome needs the "Host" header of its IP address.
+		pr.Out.Host = ""
+	}}
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			http.Error(w, "not ready", http.StatusServiceUnavailable)
+			return
+		}
+		proxy.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+
+	allocCtx, allocCancel := NewAllocator(t.Context(), "ws://"+srv.Listener.Addr().String()+"/session")
+	defer allocCancel()
+	ctx, cancel := chromedp.NewContext(allocCtx)
+	defer cancel()
+	if err := chromedp.Do(ctx); err == nil {
+		t.Fatal("want an error from the first attach")
+	}
+	if err := chromedp.Do(ctx); err != nil {
+		t.Fatalf("the second attach: %v", err)
+	}
+	if n := calls.Load(); n != 2 {
+		t.Errorf("the proxy got %d requests, want 2", n)
+	}
 }

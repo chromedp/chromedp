@@ -5,6 +5,12 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes in v0.24.4
+
+These changes are in the release v0.24.4. Each one has its own test.
+
+- Fixed: when a browser started and then failed, for example when it exited before the connection, the next action on the same context started a second browser. Each browser closed the channel `allocated` of the context when its process exited, so the second exit panicked with "close of closed channel". The context now keeps the error of the failed start, and the next action returns it and starts no browser. An allocator that attaches, such as `remote.NewAllocator`, starts no process, so its context still tries to attach again after a failed attach. alixanderthegreat reported it in the discussion 1652, with the fix.
+
 ## Changes in v0.24.3
 
 These changes are in the release v0.24.3. Each one has its own test.
