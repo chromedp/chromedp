@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/chromedp/cdproto"
 	"github.com/chromedp/cdproto/cdp"
+	jsonv2 "github.com/chromedp/cdproto/cdp/jsonv2"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 )
@@ -238,6 +240,47 @@ func TestSubscribe(t *testing.T) {
 		return
 	}
 	t.Error("the subscription ended without a load event")
+}
+
+// closingSession is a [cdp.Session] whose cancel closes the channel of the
+// subscription at once, and then closes closed.
+type closingSession struct {
+	cdp.Session
+	closed chan struct{}
+}
+
+func (s closingSession) Subscribe(string) (<-chan jsonv2.Value, func()) {
+	ch := make(chan jsonv2.Value)
+	var once sync.Once
+	return ch, func() {
+		once.Do(func() {
+			close(ch)
+			close(s.closed)
+		})
+	}
+}
+
+func TestEndWithErr(t *testing.T) {
+	t.Parallel()
+
+	// The subscription of endWith closes its channel when the context ends.
+	// When the iterator sees the closed channel and ctx.Done both, it must
+	// still yield the error of the context. A select picks one of the two at
+	// random, so many rounds make a wrong pick near certain.
+	for range 200 {
+		s := closingSession{closed: make(chan struct{})}
+		ctx, cancel := context.WithCancel(context.Background())
+		seq := endWithErr(ctx, cdp.Events(ctx, endWith(ctx, s), page.FrameNavigated))
+		cancel()
+		<-s.closed
+		var got error
+		for _, err := range seq {
+			got = err
+		}
+		if !errors.Is(got, context.Canceled) {
+			t.Fatalf("want an error that wraps context.Canceled, got %v", got)
+		}
+	}
 }
 
 func TestCallInvalidContext(t *testing.T) {

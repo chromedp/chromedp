@@ -5,6 +5,12 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes in v0.24.5
+
+These changes are in the release v0.24.5. Each one has its own test.
+
+- Fixed: `Events`, `BrowserEvents` and `Console` sometimes ended without an error when their context ended, although their docs promise the error of the context. When the context ends, `endWith` and `Console` close the channel of the subscription. The iterator then saw the closed channel and the end of the context at the same time, and a `select` picked the closed channel at random. Now the iterator yields the error of the context when the channel closes after the context ended. `TestEventsCancel` failed once on macOS CI because of it.
+
 ## Changes in v0.24.4
 
 These changes are in the release v0.24.4. Each one has its own test.

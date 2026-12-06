@@ -150,6 +150,11 @@ func Console(ctx context.Context) iter.Seq2[ConsoleMessage, error] {
 				return
 			case raw, ok := <-events:
 				if !ok {
+					// The AfterFunc closes the channel when the context
+					// ends, so the closed channel can win over ctx.Done.
+					if err := ctx.Err(); err != nil {
+						yield(ConsoleMessage{}, err)
+					}
 					return
 				}
 				m, err := decodeConsole(raw)

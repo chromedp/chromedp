@@ -145,7 +145,7 @@ func Events[E any](ctx context.Context, ev cdp.Event[E]) iter.Seq2[E, error] {
 	if err != nil {
 		return failed[E](err)
 	}
-	return cdp.Events(ctx, endWith(ctx, c.Target), ev)
+	return endWithErr(ctx, cdp.Events(ctx, endWith(ctx, c.Target), ev))
 }
 
 // BrowserEvents is like [Events] for the events of the browser, such as the
@@ -156,7 +156,7 @@ func BrowserEvents[E any](ctx context.Context, ev cdp.Event[E]) iter.Seq2[E, err
 	if err != nil {
 		return failed[E](err)
 	}
-	return cdp.Events(ctx, endWith(ctx, c.Browser), ev)
+	return endWithErr(ctx, cdp.Events(ctx, endWith(ctx, c.Browser), ev))
 }
 
 // Listen calls fn for each event of the target of the context, in the order in
@@ -288,6 +288,24 @@ func (e endingSession) Subscribe(method string) (<-chan jsonv2.Value, func()) {
 	return events, func() {
 		stop()
 		cancel()
+	}
+}
+
+// endWithErr returns seq, but yields the error of ctx when seq ends without an
+// error after ctx ended. The subscription of [endWith] closes its channel when
+// ctx ends, so the iterator of [cdp.Events] can see the closed channel before
+// ctx.Done and end without the error of the context that its docs promise.
+func endWithErr[E any](ctx context.Context, seq iter.Seq2[E, error]) iter.Seq2[E, error] {
+	return func(yield func(E, error) bool) {
+		for v, err := range seq {
+			if !yield(v, err) || err != nil {
+				return
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			var zero E
+			yield(zero, err)
+		}
 	}
 }
 
