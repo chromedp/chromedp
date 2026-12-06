@@ -51,8 +51,8 @@ func TestAttachWhileDOMEventsArrive(t *testing.T) {
 	doc.WriteString(`]}}`)
 
 	// The fake reads the commands and writes the frames on two goroutines.
-	// io.Pipe has no buffer, so a fake that wrote the events on the goroutine
-	// that reads could block, while chromedp blocks on the write of its next
+	// io.Pipe has no buffer. When the fake wrote the events on the goroutine
+	// that reads, it blocked while chromedp blocked on the write of its next
 	// command. A real browser reads its commands on their own.
 	frames := make(chan string, 1024)
 	go func() {
