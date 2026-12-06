@@ -50,7 +50,20 @@ func TestAttachWhileDOMEventsArrive(t *testing.T) {
 	}
 	doc.WriteString(`]}}`)
 
+	// The fake reads the commands and writes the frames on two goroutines.
+	// io.Pipe has no buffer, so a fake that wrote the events on the goroutine
+	// that reads could block, while chromedp blocks on the write of its next
+	// command. A real browser reads its commands on their own.
+	frames := make(chan string, 1024)
 	go func() {
+		for f := range frames {
+			if _, err := io.WriteString(resW, f); err != nil {
+				return
+			}
+		}
+	}()
+	go func() {
+		defer close(frames)
 		commands := NewPipeConn(cmdR, resW)
 		for {
 			var msg cdproto.Message
@@ -74,10 +87,10 @@ func TestAttachWhileDOMEventsArrive(t *testing.T) {
 			}
 			// The frames are written by hand, because PipeConn.Write leaves
 			// out an empty result, and Chrome always sends one.
-			fmt.Fprintf(resW, "{%s\"id\":%d,\"result\":%s}\x00", session, msg.ID, result)
+			frames <- fmt.Sprintf("{%s\"id\":%d,\"result\":%s}\x00", session, msg.ID, result)
 			if msg.Method == "DOM.getDocument" {
 				for range 100 {
-					fmt.Fprintf(resW, "{%s\"method\":\"DOM.childNodeCountUpdated\",\"params\":{\"nodeId\":1,\"childNodeCount\":10000}}\x00", session)
+					frames <- fmt.Sprintf("{%s\"method\":\"DOM.childNodeCountUpdated\",\"params\":{\"nodeId\":1,\"childNodeCount\":10000}}\x00", session)
 				}
 			}
 		}

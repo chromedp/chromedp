@@ -5,6 +5,12 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes in v0.24.6
+
+These changes are in the release v0.24.6.
+
+- Fixed: `TestAttachWhileDOMEventsArrive` sometimes hung until the timeout of the tests. Its fake browser wrote the DOM events on the goroutine that read the commands. `io.Pipe` has no buffer, so the fake blocked on an event while chromedp blocked on the write of its next command. The fake now writes on its own goroutine. Only the test changed. It hung on Windows CI for the tag v0.24.5.
+
 ## Changes in v0.24.5
 
 These changes are in the release v0.24.5. Each one has its own test.
