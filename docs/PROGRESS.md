@@ -5,9 +5,9 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
-## Changes after v0.24.7
+## Changes in v0.24.8
 
-These changes are not in a release yet. Each one has its own test.
+These changes are in the release v0.24.8. Each one has its own test.
 
 - Fixed: `SetValue(sel, "")` failed with "could not set value on node". `CallFunctionOn` passed an argument that encodes as `""`, `null`, `{}` or `[]` as `undefined`. The cause was in `cdproto` v0.160.12. The tag of `runtime.CallArgument.Value` had `omitempty`, so the JSON package left out these four values. `pdlgen` now writes only `omitzero` for a raw JSON value. The decision is `2026-12-09-a-raw-json-value-is-left-out-only-when-nil.md` in `pdlgen`. The core and `test` now require `cdproto` v0.161.4, which has the fix. The tests `TestSetValueEmpty` and `TestCallFunctionOnEmptyArguments` fail with v0.160.12 and pass with v0.161.4. `Clear` does not use an argument since v0.24.7, so this did not affect it.
 - Fixed: `ExecAllocator.Allocate` waited with no limit for the first answer of the browser on the pipe. On macOS CI for the tag v0.24.7, Chrome kept the pipe open and sent no answer, and `ExampleEvents_consoleLog` hung until the test timeout of 10 minutes. The allocator now waits 30 seconds by default. Then it kills the browser and returns an error that wraps the new `ErrStartTimeout`, with the output of the browser. The new option `StartTimeout` changes the limit. A context that ends first still gives the error of the context. The decision is in `decisions/2026-12-09-limit-the-wait-for-the-first-answer-of-the-browser.md`, and the maintainer has not confirmed it.

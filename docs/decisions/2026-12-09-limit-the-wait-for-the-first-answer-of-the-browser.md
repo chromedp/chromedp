@@ -1,11 +1,10 @@
 # Limit the wait for the first answer of the browser
 
-Status: Proposed.
+Status: Decided on 2026-12-09.
 
 This decision adds the option `StartTimeout` and the error `ErrStartTimeout`.
 The maintainer asked on 2026-12-09 for a default limit on the start of the
-browser in the pipe mode. The maintainer has not confirmed the names or the
-default yet.
+browser in the pipe mode, and released the names and the default in v0.24.8.
 
 ## Context
 

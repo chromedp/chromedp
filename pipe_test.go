@@ -417,9 +417,11 @@ func TestExecAllocatorPipeStartFailure(t *testing.T) {
 		}
 		// The fake keeps the pipe open and never answers, as Chrome
 		// did on macOS CI for the tag v0.24.7. exec keeps one process,
-		// so that the kill of the allocator stops the sleep.
+		// so that the kill of the allocator stops the sleep. The full path
+		// of sleep is needed, because the tests in the headless-shell image
+		// run with PATH=/headless-shell.
 		script := filepath.Join(t.TempDir(), "fake-chrome")
-		body := "#!/bin/sh\necho 'fake chrome hangs' >&2\nexec sleep 60\n"
+		body := "#!/bin/sh\necho 'fake chrome hangs' >&2\nexec /bin/sleep 60\n"
 		if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -450,7 +452,7 @@ func TestExecAllocatorPipeStartFailure(t *testing.T) {
 			t.Skip("the fake browser is a shell script")
 		}
 		script := filepath.Join(t.TempDir(), "fake-chrome")
-		body := "#!/bin/sh\nexec sleep 60\n"
+		body := "#!/bin/sh\nexec /bin/sleep 60\n"
 		if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
