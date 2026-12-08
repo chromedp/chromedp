@@ -5,6 +5,12 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes after v0.24.7
+
+These changes are not in a release yet. Each one has its own test.
+
+- Fixed: `SetValue(sel, "")` failed with "could not set value on node". `CallFunctionOn` passed an argument that encodes as `""`, `null`, `{}` or `[]` as `undefined`. The cause was in `cdproto` v0.160.12. The tag of `runtime.CallArgument.Value` had `omitempty`, so the JSON package left out these four values. `pdlgen` now writes only `omitzero` for a raw JSON value. The decision is `2026-12-09-a-raw-json-value-is-left-out-only-when-nil.md` in `pdlgen`. The core and `test` now require `cdproto` v0.161.4, which has the fix. The tests `TestSetValueEmpty` and `TestCallFunctionOnEmptyArguments` fail with v0.160.12 and pass with v0.161.4. `Clear` does not use an argument since v0.24.7, so this did not affect it.
+
 ## Changes in v0.24.7
 
 These changes are in the release v0.24.7. Each one has its own test.

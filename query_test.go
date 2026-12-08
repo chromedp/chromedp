@@ -785,6 +785,31 @@ func setValueTest[S Selectable](sel S) func(t *testing.T) {
 	}
 }
 
+// TestSetValueEmpty makes sure that SetValue with "" clears the value of a
+// field. The JavaScript function must receive "" and not undefined.
+func TestSetValueEmpty(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := testAllocate(t, "form.html")
+	defer cancel()
+
+	sel := ID("keyword")
+	var before, after string
+	if err := Do(ctx,
+		into(&before, Value(sel)),
+		SetValue(sel, ""),
+		into(&after, Value(sel)),
+	); err != nil {
+		t.Fatalf("got error: %v", err)
+	}
+	if before != "chromedp" {
+		t.Fatalf("expected `chromedp` before SetValue, got: %q", before)
+	}
+	if after != "" {
+		t.Errorf("expected an empty value, got: %q", after)
+	}
+}
+
 func TestAttributes(t *testing.T) {
 	t.Parallel()
 

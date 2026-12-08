@@ -296,3 +296,43 @@ func TestCallFunctionOnNull(t *testing.T) {
 		t.Errorf("CallFunctionOn[*string]: got %v, %v, want nil, nil", p, err)
 	}
 }
+
+// TestCallFunctionOnEmptyArguments makes sure that CallFunctionOn passes an
+// argument that encodes as "", null, {} or [] as itself, and not as undefined.
+func TestCallFunctionOnEmptyArguments(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := testAllocate(t, "")
+	defer cancel()
+
+	obj, err := Run(ctx, Evaluate[*runtime.RemoteObject]("({})"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opt := func(p *runtime.CallFunctionOnParams) { p.ObjectID = obj.ObjectID }
+
+	tests := []struct {
+		name string
+		arg  any
+		want string
+	}{
+		{"empty string", "", `string ""`},
+		{"nil", nil, `object null`},
+		{"empty map", map[string]int{}, `object {}`},
+		{"empty slice", []int{}, `object []`},
+		{"string", "x", `string "x"`},
+		{"zero", 0, `number 0`},
+		{"false", false, `boolean false`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := Run(ctx, CallFunctionOn[string](`function(a) { return typeof a + " " + JSON.stringify(a); }`, opt, test.arg))
+			if err != nil {
+				t.Fatalf("got error: %v", err)
+			}
+			if got != test.want {
+				t.Errorf("expected %s, got: %s", test.want, got)
+			}
+		})
+	}
+}
