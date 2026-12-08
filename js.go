@@ -19,6 +19,11 @@ var (
 	//go:embed js/blur.js
 	blurJS string
 
+	// clearJS is a JavaScript snippet that sets the value of the element to "",
+	// and sends the input and change events. It returns the new value.
+	//go:embed js/clear.js
+	clearJS string
+
 	// submitJS is a JavaScript snippet that calls the submit function of the
 	// form that contains the element. It returns true if the call succeeded.
 	//go:embed js/submit.js

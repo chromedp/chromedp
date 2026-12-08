@@ -8,7 +8,6 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/chromedp/cdproto"
@@ -933,8 +932,10 @@ func TextContent[S Selectable](sel S, opts ...QueryOption) Action[string] {
 	}, opts...)
 }
 
-// Clear is an element query action that clears the values of any input/textarea element
-// nodes matching the selector.
+// Clear is an element query action that clears the value of each input and
+// textarea element that matches the selector. It sets the value property to
+// "", and sends the "input" and "change" events, as [SetValue] does. It keeps
+// the default value of the element, which a reset of the form brings back.
 func Clear[S Selectable](sel S, opts ...QueryOption) Action[Void] {
 	return queryDo(sel, func(ctx context.Context, t *Target, nodes []*Node) error {
 		if _, err := first(sel, nodes); err != nil {
@@ -947,41 +948,12 @@ func Clear[S Selectable](sel S, opts ...QueryOption) Action[Void] {
 			}
 		}
 
-		errs := make([]error, len(nodes))
-		var wg sync.WaitGroup
-		for i, n := range nodes {
-			wg.Add(1)
-			go func(i int, n *Node) {
-				defer wg.Done()
-
-				if n.NodeName == "INPUT" {
-					_, errs[i] = cdp.Call(ctx, t, dom.SetAttributeValue, dom.SetAttributeValueParams{NodeID: n.NodeID, Name: "value"})
-				} else {
-					// find textarea's child #text node
-					var textID cdp.NodeID
-					var found bool
-					for _, c := range n.Children {
-						if c.NodeType == NodeTypeText {
-							textID = c.NodeID
-							found = true
-							break
-						}
-					}
-
-					if !found {
-						errs[i] = fmt.Errorf("textarea node %d does not have child #text node", n.NodeID)
-						return
-					}
-
-					_, errs[i] = cdp.Call(ctx, t, dom.SetNodeValue, dom.SetNodeValueParams{NodeID: textID})
-				}
-			}(i, n)
-		}
-		wg.Wait()
-
-		for _, err := range errs {
-			if err != nil {
-				return err
+		// Set the value property. The value attribute of an input and the
+		// text of a textarea are only the default value, and the field stops
+		// to follow it when the user types.
+		for _, n := range nodes {
+			if _, err := callFunctionOnNode[string](ctx, t, n, clearJS); err != nil {
+				return fmt.Errorf("clearing node %d: %w", n.NodeID, err)
 			}
 		}
 
@@ -1291,13 +1263,8 @@ func SendKeys[S Selectable](sel S, v string, opts ...QueryOption) Action[Void] {
 		}
 
 		// grab type attribute from node
-		typ, attrs := "", n.Attributes
 		n.RLock()
-		for i := 0; i < len(attrs); i += 2 {
-			if attrs[i] == "type" {
-				typ = attrs[i+1]
-			}
-		}
+		typ := n.attributeValueLocked("type")
 		n.RUnlock()
 
 		// when working with input[type="file"], call dom.SetFileInputFiles

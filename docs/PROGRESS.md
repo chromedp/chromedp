@@ -5,6 +5,13 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes in v0.24.7
+
+These changes are in the release v0.24.7. Each one has its own test.
+
+- Fixed: `SendKeys` read the attributes of the node before it took the lock of the node. The target rewrites them under the lock when a DOM event arrives, so `go test -race` reported a data race when the page changed the element during the action. `SendKeys` now reads them under the lock. JustMaris reported it in the discussion 1653, with the test.
+- Fixed: `Clear` did not clear the text that the user typed. It removed the `value` attribute of an input and emptied the text node of a textarea, and both are only the default value. A field stops to follow its default value when the user types. `Clear` also failed with "does not have child #text node" on an empty textarea and on the second `Clear` of a textarea, because Chrome removes the empty text node. `Clear` now sets the `value` property to `""`, and sends the `input` and `change` events, as `SetValue` does. It keeps the default value, which a reset of the form brings back. It no longer reads the children of the node, so the data race of the discussion 1653 in `Clear` is gone too.
+
 ## Changes in v0.24.6
 
 These changes are in the release v0.24.6.

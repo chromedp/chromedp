@@ -582,6 +582,70 @@ func clearTest[S Selectable](sel S) func(t *testing.T) {
 	}
 }
 
+// TestClearTypedValue clears fields that TestClear does not cover. Typed text
+// does not change the value attribute of an input or the text of a textarea,
+// and an empty textarea has no text node.
+func TestClearTypedValue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		page  string
+		typed string
+		count int
+	}{
+		{"input with typed text", `<input id="e" value="a">`, "xyz", 1},
+		{"textarea with typed text", `<textarea id="e">a</textarea>`, "xyz", 1},
+		{"empty textarea", `<textarea id="e"></textarea>`, "", 1},
+		{"textarea cleared twice", `<textarea id="e">a</textarea>`, "", 2},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := testAllocate(t, "")
+			defer cancel()
+
+			const events = `<script>
+var events = [];
+for (const name of ["input", "change"]) {
+	document.getElementById("e").addEventListener(name, () => events.push(name));
+}
+</script>`
+			if err := Do(ctx, Navigate("data:text/html,"+test.page+events)); err != nil {
+				t.Fatal(err)
+			}
+			if test.typed != "" {
+				if err := Do(ctx, SendKeys(ID("e"), test.typed)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := Do(ctx, Evaluate[Void](`events = []`)); err != nil {
+				t.Fatal(err)
+			}
+			for range test.count {
+				if err := Do(ctx, Clear(ID("e"))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			val, err := Run(ctx, Value(ID("e")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if val != "" {
+				t.Errorf("want an empty value, got %q", val)
+			}
+			got, err := Run(ctx, Evaluate[[]string](`events`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) < 2 || got[0] != "input" || got[1] != "change" {
+				t.Errorf("want the input and change events, got %v", got)
+			}
+		})
+	}
+}
+
 func TestReset(t *testing.T) {
 	t.Parallel()
 
