@@ -29,6 +29,11 @@ const (
 	// before it exits. A browser that does not exit in this time is killed, and
 	// then the error has no reason.
 	exitGrace = 10 * time.Second
+
+	// defaultStartTimeout is how long an ExecAllocator waits for the first
+	// answer of the browser on the pipe. Chrome answers in less than two
+	// seconds on a slow CI runner. See [StartTimeout].
+	defaultStartTimeout = 30 * time.Second
 )
 
 // pipeFiles holds the files of the pipe transport of an ExecAllocator.
@@ -184,10 +189,12 @@ func (o *browserOutput) String() string {
 
 // connectPipe makes a browser that talks to the process through pf, and waits
 // for the first answer of the process. If the pipe closes first, it returns an
-// error with the output of the process.
+// error with the output of the process. If no answer comes in timeout, it kills
+// the process and returns an error that wraps ErrStartTimeout. A timeout of
+// zero or less means no limit.
 //
 // exited is closed when the process exited and out is complete.
-func connectPipe(ctx context.Context, pf *pipeFiles, cmd *exec.Cmd, out *browserOutput, exited <-chan struct{}, opts []BrowserOption) (*Browser, error) {
+func connectPipe(ctx context.Context, pf *pipeFiles, cmd *exec.Cmd, out *browserOutput, exited <-chan struct{}, timeout time.Duration, opts []BrowserOption) (*Browser, error) {
 	tr := NewPipeConn(pf.parentR, pf.parentW)
 	b, err := NewBrowserTransport(ctx, tr, opts...)
 	if err != nil {
@@ -199,6 +206,13 @@ func connectPipe(ctx context.Context, pf *pipeFiles, cmd *exec.Cmd, out *browser
 	go func() {
 		first <- b.execute(ctx, browser.CommandGetVersion, nil, nil)
 	}()
+	// A nil channel never receives, so no timeout means no limit.
+	var expired <-chan time.Time
+	if timeout > 0 {
+		timer := time.NewTimer(timeout)
+		defer timer.Stop()
+		expired = timer.C
+	}
 	select {
 	case err := <-first:
 		if err != nil {
@@ -206,6 +220,24 @@ func connectPipe(ctx context.Context, pf *pipeFiles, cmd *exec.Cmd, out *browser
 		}
 		return b, nil
 	case <-b.LostConnection:
+	case <-expired:
+		// The answer and the timer can come at almost the same time.
+		select {
+		case err := <-first:
+			if err == nil {
+				return b, nil
+			}
+		default:
+		}
+		// The process keeps the pipe open and does not answer. Kill it,
+		// so that its output is complete.
+		if err := killStarting(cmd, exited); err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("starting the browser: %w", err)
+		}
+		return nil, fmt.Errorf("%w (the limit is %v), chrome printed:\n%s", ErrStartTimeout, timeout, out.String())
 	}
 
 	// The answer and the end of the pipe can come at almost the same time.
@@ -221,10 +253,9 @@ func connectPipe(ctx context.Context, pf *pipeFiles, cmd *exec.Cmd, out *browser
 	select {
 	case <-exited:
 	case <-time.After(exitGrace):
-		if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			return nil, fmt.Errorf("killing the browser that did not start: %w", err)
+		if err := killStarting(cmd, exited); err != nil {
+			return nil, err
 		}
-		<-exited
 	}
 	// A canceled or expired context kills the process. The error of the
 	// context is the cause then, and the output only shows the processes
@@ -233,4 +264,14 @@ func connectPipe(ctx context.Context, pf *pipeFiles, cmd *exec.Cmd, out *browser
 		return nil, fmt.Errorf("starting the browser: %w", err)
 	}
 	return nil, fmt.Errorf("chrome failed to start:\n%s", out.String())
+}
+
+// killStarting kills the process of a browser that did not start, and waits
+// until exited is closed.
+func killStarting(cmd *exec.Cmd, exited <-chan struct{}) error {
+	if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return fmt.Errorf("killing the browser that did not start: %w", err)
+	}
+	<-exited
+	return nil
 }

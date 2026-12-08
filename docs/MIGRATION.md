@@ -199,7 +199,7 @@ not through a websocket. This changes how the program and Chrome connect. It
 does not change the actions or the events.
 
 - The allocator starts Chrome with `--remote-debugging-pipe` and passes two pipes. On Unix they are the file descriptors 3 and 4. On Windows they are two handles that the switch `--remote-debugging-io-pipes` names. It does not add `--remote-debugging-port=0`. Chrome opens no port and writes no `DevTools listening on` line.
-- `WSURLReadTimeout` only applies to the websocket mode.
+- `WSURLReadTimeout` only applies to the websocket mode. `StartTimeout` limits the wait for the first answer of the browser in the pipe mode. The default is 30 seconds. When the time ends, the allocator kills the browser and returns an error that wraps `ErrStartTimeout`.
 - The file `DevToolsActivePort` in the user data directory does not exist in the pipe mode, because Chrome opens no port.
 - Add `remote.WebSocket` to the options of `NewExecAllocator` to get the old behavior. The flags `remote-debugging-port` and `remote-debugging-address` also select the websocket mode, and they need `remote.WebSocket` too. The old name was `chromedp.WebSocket`. See the part "Move the websocket code to the remote package".
 - On Windows the allocator uses the pipe too, with handles. A program for Windows needs no `remote.WebSocket`. See `docs/decisions/2026-10-04-the-pipe-works-on-windows.md`.

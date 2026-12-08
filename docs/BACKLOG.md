@@ -38,6 +38,12 @@ died on its own. `Cancel` still returns only the errors of its own work. Make
 `Cancel` return the exit error too. The error is known only after the process
 is reaped, so the code must wait for it with a bound.
 
+### Show the exit status of a browser that closed the pipe with no output
+
+On macOS CI for the tag v0.24.7, `ExampleTitle` failed with `chrome failed to
+start:` and no output. The error does not say how the process ended. Add the
+exit status or the signal from `cmd.Wait` to the error of `connectPipe`.
+
 ### Keep the URL of a frame after a navigation in the same document
 
 The target ignores `Page.navigatedWithinDocument`, so `Frame.URL` keeps the

@@ -115,6 +115,10 @@ const (
 	// and the environment has no display.
 	ErrNoDisplay Error = "a visible window needs a display, but DISPLAY and WAYLAND_DISPLAY are not set: start a display, or unset CHROMEDP_VISIBLEWINDOW and remove WithVisibleWindow and VisibleWindow to run headless"
 
+	// ErrStartTimeout is the error of an ExecAllocator when the browser
+	// started, but did not answer on the pipe in time. See [StartTimeout].
+	ErrStartTimeout Error = "the browser did not answer in time after it started"
+
 	// ErrInvalidContext is the invalid context error.
 	ErrInvalidContext Error = "invalid context"
 

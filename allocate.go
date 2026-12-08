@@ -54,6 +54,7 @@ func setupExecAllocator(opts ...ExecAllocatorOption) *ExecAllocator {
 	ep := &ExecAllocator{
 		initFlags:        make(map[string]any),
 		wsURLReadTimeout: 20 * time.Second,
+		startTimeout:     defaultStartTimeout,
 	}
 	for _, o := range opts {
 		o(ep)
@@ -181,6 +182,9 @@ type ExecAllocator struct {
 	// long time without exit. Give up after a timeout, so that we do not block
 	// forever. It only applies to the websocket mode.
 	wsURLReadTimeout time.Duration
+
+	// startTimeout is set by StartTimeout. It only applies to the pipe mode.
+	startTimeout time.Duration
 
 	modifyCmdFunc func(cmd *exec.Cmd)
 
@@ -364,7 +368,7 @@ func (a *ExecAllocator) Allocate(ctx context.Context, opts ...BrowserOption) (*B
 	var browser *Browser
 	if pipe {
 		var err error
-		browser, err = connectPipe(ctx, pf, cmd, out, exited, opts)
+		browser, err = connectPipe(ctx, pf, cmd, out, exited, a.startTimeout, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -924,5 +928,18 @@ func WithDialer(d Dialer) ExecAllocatorOption {
 func WSURLReadTimeout(t time.Duration) ExecAllocatorOption {
 	return func(a *ExecAllocator) {
 		a.wsURLReadTimeout = t
+	}
+}
+
+// StartTimeout sets how long ExecAllocator waits for the first answer of the
+// browser on the pipe. The default is 30 seconds. If the time ends first, the
+// allocator kills the browser, and Allocate returns an error that wraps
+// [ErrStartTimeout] with the output of the browser. If the context ends first,
+// Allocate returns the error of the context. A value of zero or less means no
+// limit, and then only the context limits the wait. It only applies to the
+// pipe mode. The websocket mode uses [WSURLReadTimeout].
+func StartTimeout(t time.Duration) ExecAllocatorOption {
+	return func(a *ExecAllocator) {
+		a.startTimeout = t
 	}
 }

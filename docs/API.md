@@ -1137,6 +1137,7 @@ func ExecPath(path string) ExecAllocatorOption
 func Flag(name string, value any) ExecAllocatorOption
 func ModifyCmdFunc(f func(cmd *exec.Cmd)) ExecAllocatorOption
 func ProxyServer(proxy string) ExecAllocatorOption
+func StartTimeout(t time.Duration) ExecAllocatorOption
 func UserAgent(userAgent string) ExecAllocatorOption
 func UserDataDir(dir string) ExecAllocatorOption
 func WSURLReadTimeout(t time.Duration) ExecAllocatorOption
@@ -1298,6 +1299,7 @@ ErrRuntimeDisabled
 ErrInvalidTarget
 ErrPageLoad
 ErrNoDisplay
+ErrStartTimeout
 ErrInvalidContext
 ErrPollingTimeout
 ErrJSUndefined

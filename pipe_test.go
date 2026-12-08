@@ -397,7 +397,7 @@ func TestExecAllocatorPipeStartFailure(t *testing.T) {
 			t.Fatal(err)
 		}
 		allocCtx, cancel := NewExecAllocator(context.Background(),
-			append(allocOpts, ExecPath(script))...)
+			append(append([]ExecAllocatorOption{}, allocOpts...), ExecPath(script))...)
 		defer cancel()
 		ctx, cancel := NewContext(allocCtx)
 		defer cancel()
@@ -406,6 +406,68 @@ func TestExecAllocatorPipeStartFailure(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "chrome failed to start") ||
 			!strings.Contains(err.Error(), "fake chrome says no") {
 			t.Fatalf("got %v, want the output of the program", err)
+		}
+	})
+	t.Run("program that never answers", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS == "windows" {
+			// The fake browser is a shell script. On Windows, a kill of
+			// a batch file does not stop the program that it runs.
+			t.Skip("the fake browser is a shell script")
+		}
+		// The fake keeps the pipe open and never answers, as Chrome
+		// did on macOS CI for the tag v0.24.7. exec keeps one process,
+		// so that the kill of the allocator stops the sleep.
+		script := filepath.Join(t.TempDir(), "fake-chrome")
+		body := "#!/bin/sh\necho 'fake chrome hangs' >&2\nexec sleep 60\n"
+		if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		const limit = 500 * time.Millisecond
+		allocCtx, cancel := NewExecAllocator(context.Background(),
+			append(append([]ExecAllocatorOption{}, allocOpts...), ExecPath(script), StartTimeout(limit))...)
+		defer cancel()
+		ctx, cancel := NewContext(allocCtx)
+		defer cancel()
+
+		start := time.Now()
+		err := Do(ctx)
+		if !errors.Is(err, ErrStartTimeout) {
+			t.Fatalf("got %v, want ErrStartTimeout", err)
+		}
+		if !strings.Contains(err.Error(), "fake chrome hangs") {
+			t.Errorf("the error does not have the output of the program: %v", err)
+		}
+		// The kill and the grace for the output take about a second. The
+		// fake sleeps for 60 seconds, so a missing kill fails here.
+		if took := time.Since(start); took > 20*time.Second {
+			t.Errorf("Do took %v, want about %v", took, limit)
+		}
+	})
+	t.Run("context ends before the limit", func(t *testing.T) {
+		t.Parallel()
+		if runtime.GOOS == "windows" {
+			t.Skip("the fake browser is a shell script")
+		}
+		script := filepath.Join(t.TempDir(), "fake-chrome")
+		body := "#!/bin/sh\nexec sleep 60\n"
+		if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		allocCtx, cancel := NewExecAllocator(context.Background(),
+			append(append([]ExecAllocatorOption{}, allocOpts...), ExecPath(script), StartTimeout(time.Minute))...)
+		defer cancel()
+		ctx, cancel := NewContext(allocCtx)
+		defer cancel()
+		ctx, cancel = context.WithTimeout(ctx, 500*time.Millisecond)
+		defer cancel()
+
+		err := Do(ctx)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("got %v, want context.DeadlineExceeded", err)
+		}
+		if errors.Is(err, ErrStartTimeout) {
+			t.Fatalf("got %v, want no ErrStartTimeout", err)
 		}
 	})
 }
