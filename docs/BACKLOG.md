@@ -50,6 +50,13 @@ The target ignores `Page.navigatedWithinDocument`, so `Frame.URL` keeps the
 address of the last full navigation. No code of the package reads it. Update
 it from the event if a program needs it.
 
+### Find why a poll that navigates times out under load
+
+`TestPoll/NotSurviveNavigation` fails with `waiting for function failed: timeout`
+after 30 seconds when the full suite runs with Chromium 159 on Arch Linux. It
+passes alone, and it passes on GitHub. It fails with `cdproto` v0.161.4 and with
+v0.162.7. The cause is not known.
+
 ## Documentation
 
 ### Move the long examples out of the package

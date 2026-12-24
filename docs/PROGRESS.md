@@ -5,6 +5,14 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes in v0.24.9
+
+These changes are in the release v0.24.9. No Go code of the package changed.
+
+- Changed: the core and `test` require `cdproto` v0.162.7, which has the protocol of Chrome 162. `test` requires the core v0.24.8, no longer v0.21.0.
+- Added: the workflow `release.yml` publishes a GitHub release from the message of an annotated version tag.
+- Changed: the macOS tests are no longer in the workflow `test.yml`. They are in `macos.yml`, which a person starts, because GitHub often has no free macOS runner. `test.yml` runs `go build` and `go vet` for macOS on Linux. The decision is in `decisions/2026-12-25-macos-tests-start-by-hand.md`.
+
 ## Changes in v0.24.8
 
 These changes are in the release v0.24.8. Each one has its own test.
