@@ -1,0 +1,30 @@
+on:
+  # A pushed version tag publishes a GitHub release. The maintainer can also
+  # start the workflow by hand for a tag that exists.
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to publish
+        required: true
+name: Release
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      # The checkout can replace an annotated tag with its commit, so this step
+      # gets the tag again. The message of the tag holds the notes of the
+      # release. A tag that is not annotated has no notes and stops the workflow.
+      - name: Publish the release
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git cat-file -t "refs/tags/$TAG")" = tag
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-from-tag

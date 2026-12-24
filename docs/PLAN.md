@@ -88,7 +88,7 @@ temporary directory leaks. HTML pages and golden images are in `testdata/`.
 
 CI, in `.github/workflows/test.yml`, runs `go test -v ./...` against Chrome in
 the root, which includes `remote/`, and in `test/`. It tests Go 1.25, Go 1.26 and the newest
-stable Go release on Linux. Windows and macOS use the newest stable release
+stable Go release on Linux. Windows uses the newest stable release
 only. On Linux with the newest stable release, it then runs
 `./contrib/docker-test.sh`, which tests the core, `remote` and `test` against the
 `chromedp/headless-shell` image. Two more Linux jobs test the JSON layer of
@@ -99,7 +99,12 @@ newest stable release with `GOEXPERIMENT=nojsonv2` and the build tag
 browser. They run a WebSocket server that shares no code with the client, and
 they have a fuzz test and benchmarks.
 
-A second workflow, `.github/workflows/nightly.yml`, runs the container script every
+No macOS test runs in that workflow. It only runs `go build` and `go vet` for
+macOS, on Linux. The workflow `.github/workflows/macos.yml` runs the tests on
+macOS, and a person starts it. The decision is in
+`decisions/2026-12-25-macos-tests-start-by-hand.md`.
+
+Another workflow, `.github/workflows/nightly.yml`, runs the container script every
 night against the channels `stable`, `beta` and `dev` of the `chromedp/headless-shell`
 image, on Linux amd64.
 

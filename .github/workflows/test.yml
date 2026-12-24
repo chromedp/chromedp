@@ -5,14 +5,14 @@ jobs:
     strategy:
       fail-fast: false
       # Ubuntu tests Go 1.25, Go 1.26 and the newest stable release. Windows
-      # and macOS test the newest stable release only.
+      # tests the newest stable release only. The macOS tests are in macos.yml,
+      # and a person starts them.
       matrix:
         include:
           - {os: ubuntu-latest, go: "1.25", docker: false}
           - {os: ubuntu-latest, go: "1.26", docker: false}
           - {os: ubuntu-latest, go: stable, docker: true}
           - {os: windows-latest, go: stable, docker: false}
-          - {os: macos-latest, go: stable, docker: false}
     name: test (${{ matrix.os }}, ${{ matrix.go }})
     runs-on: ${{ matrix.os }}
     # The repository has two modules: the core in the root, with the package
@@ -59,6 +59,36 @@ jobs:
       - name: Test headless-shell
         if: matrix.docker && (success() || failure())
         run: ./contrib/docker-test.sh
+
+  # This job compiles the code for macOS on Linux, because no macOS job runs
+  # here. It does not run the tests.
+  macos-vet:
+    name: vet for macOS
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        goarch: [arm64, amd64]
+    env:
+      GOWORK: "off"
+      GOOS: darwin
+      GOARCH: ${{ matrix.goarch }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Use the core of this commit in test
+        run: (cd test && go mod edit -replace github.com/chromedp/chromedp=../)
+      - name: Build
+        run: go build ./...
+      - name: Vet, core and remote
+        run: go vet ./...
+      - name: Vet, test
+        run: go vet ./...
+        working-directory: test
 
   # These jobs test the two JSON layers of cdproto, in the package
   # github.com/chromedp/cdproto/cdp/jsonv2. The default jobs above use the

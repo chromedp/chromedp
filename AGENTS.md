@@ -82,8 +82,8 @@ you trust it, because a later decision can amend or replace it.
 5. Wrap every error with `%w`. See the decision
    `docs/decisions/2021-04-29-wrap-errors-with-w.md`.
 6. Keep the tests compatible with `headless-shell`. CI runs them against Chrome on
-   Linux, Windows and macOS, and against the `chromedp/headless-shell` image on
-   Linux. A test that fails on one
+   Linux and Windows, and against the `chromedp/headless-shell` image on
+   Linux. The macOS tests start by hand. A test that fails on one
    of them must skip with a comment that says why. `input_test.go` shows how.
 7. Embed JavaScript from the `js/` folder with `go:embed`. Do not write
    JavaScript inside a Go string.
@@ -202,7 +202,7 @@ any other. `.gitignore` lists them. The maintainer can try an unreleased
 `go.mod` of the core.
 
 The `go.mod` of `test/` requires a released version of the core,
-`github.com/chromedp/chromedp v0.20.0` at this time, and holds no `replace`
+`github.com/chromedp/chromedp v0.24.8` at this time, and holds no `replace`
 directive. To try a change of the core in `test`, add
 `replace github.com/chromedp/chromedp => ../` to that `go.mod` while you work,
 and never commit it. CI adds the directive at run time, so that `test` runs
@@ -233,15 +233,24 @@ installed:
 ./contrib/docker-test.sh
 ```
 
-The `IMAGE` variable chooses another image. CI runs the first command on Linux,
-Windows and macOS, on every push and pull request. Linux runs Go 1.25, Go 1.26
-and the newest stable release, and Windows and macOS run the newest stable
+The `IMAGE` variable chooses another image. CI runs the first command on Linux
+and Windows, on every push and pull request. Linux runs Go 1.25, Go 1.26
+and the newest stable release, and Windows runs the newest stable
 release. The container script runs on Linux with the newest stable release only.
 Two more Linux jobs test `cdproto/cdp/jsonv2`: one with Go 1.25 and
 `GOEXPERIMENT=jsonv2`, and one with the tag `cdproto_jsoncompat` and
 `GOEXPERIMENT=nojsonv2`. CI runs the two modules in turn, each one in its own directory. The
 steps of `test` and the container run even when an earlier step failed, so that
 one run shows every failure. See `.github/workflows/test.yml`.
+
+No macOS test runs on a push or a pull request. A Linux job only runs `go build`
+and `go vet` for macOS, so a green run does not say that the tests pass there.
+The workflow `.github/workflows/macos.yml` runs the tests on macOS when a person
+starts it from the Actions page. Run the tests on macOS before the maintainer
+tags the core, and after a change to the code for macOS. Use a Mac, a macOS VM or that
+workflow. Do not add a macOS job to `test.yml`. See
+`docs/decisions/2026-12-25-macos-tests-start-by-hand.md`.
+
 A second workflow, `.github/workflows/nightly.yml`, runs the container script every
 night at 04:17 UTC, and when you start it by hand, against the three channels of
 the image: `stable` (the same as `latest`), `beta` and `dev`. It runs on Linux
@@ -249,6 +258,9 @@ amd64. The tests print a
 line that starts with `browser:` with the version of each channel.
 If the repository gets a Dependabot configuration, it must list the two
 directories `/` and `/test`.
+
+The workflow `.github/workflows/release.yml` publishes a GitHub release when the
+maintainer pushes a version tag. The message of the annotated tag holds the notes.
 
 The tests of `test/` use the exported API of the core only. The helpers that
 the tests share are in `internal/chromedptest/`, and the core tests, which

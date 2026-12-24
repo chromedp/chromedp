@@ -1,6 +1,6 @@
 # Run the tests under headless-shell as well as Chrome
 
-Status: Decided.
+Status: Amended by 2026-12-25-macos-tests-start-by-hand.md.
 
 On 2019-04-30 the commit `4fe9ec5` made CI run the tests twice. One run uses
 the Chrome on the CI machine. The other run uses the `headless-shell` image

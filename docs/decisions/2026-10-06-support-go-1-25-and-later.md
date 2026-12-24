@@ -1,6 +1,6 @@
 # Support Go 1.25 and later
 
-Status: Amends 2026-10-03-the-minimum-go-version-is-1-27.md. Amended by 2026-10-11-remote-is-a-package-of-the-core-module.md.
+Status: Amends 2026-10-03-the-minimum-go-version-is-1-27.md. Amended by 2026-10-11-remote-is-a-package-of-the-core-module.md and 2026-12-25-macos-tests-start-by-hand.md.
 
 The maintainer decided on 2026-10-06 that `chromedp` supports Go 1.25 and
 later. The `go` line of `go.mod` was 1.27 and is now 1.25. This replaces the

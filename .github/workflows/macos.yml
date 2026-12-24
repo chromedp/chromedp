@@ -1,0 +1,32 @@
+on:
+  # Only a person starts this workflow. GitHub often has no free macOS runner,
+  # and then the job fails before it starts. In a workflow of its own, that
+  # cannot fail the Test workflow.
+  workflow_dispatch:
+name: macOS
+jobs:
+  test:
+    # The steps are the same as the steps of the job test in test.yml for a
+    # system with no container. Change both files together.
+    name: test (macos-latest, stable)
+    runs-on: macos-latest
+    # Run every module with GOWORK=off, so that no workspace changes the result.
+    env:
+      GOWORK: "off"
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+      - name: Install Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - name: Use the core of this commit in test
+        run: (cd test && go mod edit -replace github.com/chromedp/chromedp=../)
+      - name: Test Chrome, core and remote
+        run: go test -p 1 -v ./...
+      # This step runs even when the earlier step failed, so that one run shows
+      # every failure.
+      - name: Test Chrome, test
+        if: success() || failure()
+        run: go test -v ./...
+        working-directory: test
