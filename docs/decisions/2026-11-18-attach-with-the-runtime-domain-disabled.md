@@ -3,7 +3,7 @@
 Status: Decided.
 
 The maintainer decided on 2026-11-18 to add the context option
-`WithRuntimeDisabled`. Dušan Panić proposed it in the discussion
+`WithRuntimeDisabled`. The proposal came in the discussion
 https://github.com/chromedp/chromedp/discussions/1647, as
 `WithoutRuntimeEnable`, with a branch. The maintainer reviewed the branch and
 wrote the change again in a smaller form. The maintainer chose the name, so

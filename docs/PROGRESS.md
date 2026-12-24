@@ -17,7 +17,7 @@ These changes are in the release v0.24.8. Each one has its own test.
 
 These changes are in the release v0.24.7. Each one has its own test.
 
-- Fixed: `SendKeys` read the attributes of the node before it took the lock of the node. The target rewrites them under the lock when a DOM event arrives, so `go test -race` reported a data race when the page changed the element during the action. `SendKeys` now reads them under the lock. JustMaris reported it in the discussion 1653, with the test.
+- Fixed: `SendKeys` read the attributes of the node before it took the lock of the node. The target rewrites them under the lock when a DOM event arrives, so `go test -race` reported a data race when the page changed the element during the action. `SendKeys` now reads them under the lock. The report is in the discussion 1653, with the test.
 - Fixed: `Clear` did not clear the text that the user typed. It removed the `value` attribute of an input and emptied the text node of a textarea, and both are only the default value. A field stops to follow its default value when the user types. `Clear` also failed with "does not have child #text node" on an empty textarea and on the second `Clear` of a textarea, because Chrome removes the empty text node. `Clear` now sets the `value` property to `""`, and sends the `input` and `change` events, as `SetValue` does. It keeps the default value, which a reset of the form brings back. It no longer reads the children of the node, so the data race of the discussion 1653 in `Clear` is gone too.
 
 ## Changes in v0.24.6
@@ -36,13 +36,13 @@ These changes are in the release v0.24.5. Each one has its own test.
 
 These changes are in the release v0.24.4. Each one has its own test.
 
-- Fixed: when a browser started and then failed, for example when it exited before the connection, the next action on the same context started a second browser. Each browser closed the channel `allocated` of the context when its process exited, so the second exit panicked with "close of closed channel". The context now keeps the error of the failed start, and the next action returns it and starts no browser. An allocator that attaches, such as `remote.NewAllocator`, starts no process, so its context still tries to attach again after a failed attach. alixanderthegreat reported it in the discussion 1652, with the fix.
+- Fixed: when a browser started and then failed, for example when it exited before the connection, the next action on the same context started a second browser. Each browser closed the channel `allocated` of the context when its process exited, so the second exit panicked with "close of closed channel". The context now keeps the error of the failed start, and the next action returns it and starts no browser. An allocator that attaches, such as `remote.NewAllocator`, starts no process, so its context still tries to attach again after a failed attach. The report is in the discussion 1652, with the fix.
 
 ## Changes in v0.24.3
 
 These changes are in the release v0.24.3. Each one has its own test.
 
-- Fixed: the error of a failed dial in `remote` still showed the token of the address in two cases. When the address did not parse, for example with a newline at its end or a port that is not a number, the error of `url.Parse` quoted the whole address. The error of the dialer quoted the address too, as `Get "http://...?token=T"`, so redacting only the outer message was not enough. Now `NewAllocator` and `DialContext` parse the address first, and `WebSocket` gets it through `DialContext`. An address that does not parse gives its reason with no quoted text, such as `invalid port "…" after host`, because a part of a password can sit in that text. The dialer in `remote/internal/websocket` redacts at the source: its messages, and the `*url.Error` that it wraps, hold the address with no user, query or fragment, with the original `ws` or `wss` scheme. `errors.Is` and `errors.As` still find the cause. The body of a response that is not 101 is shown as the server sent it, and is not redacted. The decision `decisions/2026-12-02-rewrite-only-a-bare-address-of-a-browser.md` promises that the error hides the query. Onsi Fakhouri found the two cases and sent the fix in the discussion 1651.
+- Fixed: the error of a failed dial in `remote` still showed the token of the address in two cases. When the address did not parse, for example with a newline at its end or a port that is not a number, the error of `url.Parse` quoted the whole address. The error of the dialer quoted the address too, as `Get "http://...?token=T"`, so redacting only the outer message was not enough. Now `NewAllocator` and `DialContext` parse the address first, and `WebSocket` gets it through `DialContext`. An address that does not parse gives its reason with no quoted text, such as `invalid port "…" after host`, because a part of a password can sit in that text. The dialer in `remote/internal/websocket` redacts at the source: its messages, and the `*url.Error` that it wraps, hold the address with no user, query or fragment, with the original `ws` or `wss` scheme. `errors.Is` and `errors.As` still find the cause. The body of a response that is not 101 is shown as the server sent it, and is not redacted. The decision `decisions/2026-12-02-rewrite-only-a-bare-address-of-a-browser.md` promises that the error hides the query. The report of the two cases is in the discussion 1651, with the fix.
 
 ## Changes in v0.24.2
 
@@ -55,13 +55,13 @@ These changes are in the release v0.24.2. Each one has its own test.
 
 These changes are in the release v0.24.1. Each one has its own test.
 
-- Fixed: an attach to a target that exists, with `WithTargetID`, raced with the DOM events of the page. `newTarget` walked the document into the nodes of the frame on the goroutine of the caller, under the lock of the frame, while `domEvent` read the nodes on the goroutine of the target without that lock. `domEvent` now reads the nodes only under the lock. arthurdls reported it in the discussion 1649, with the fake browser that `TestAttachWhileDOMEventsArrive` uses.
+- Fixed: an attach to a target that exists, with `WithTargetID`, raced with the DOM events of the page. `newTarget` walked the document into the nodes of the frame on the goroutine of the caller, under the lock of the frame, while `domEvent` read the nodes on the goroutine of the target without that lock. `domEvent` now reads the nodes only under the lock. The report is in the discussion 1649, with the fake browser that `TestAttachWhileDOMEventsArrive` uses.
 
 ## Changes after v0.23.1
 
 These changes are not in a release yet. The first release that has them is v0.24.0. Each one has its own test.
 
-- Added: the context option `WithRuntimeDisabled` attaches without `Runtime.enable`, so that a page cannot tell from the console that the protocol drives it. The queries and `Poll` then run in an isolated world. `ExposeFunc` returns an error that wraps the new `ErrRuntimeDisabled`. Dušan Panić proposed it in the discussion 1647. The decision is in `decisions/2026-11-18-attach-with-the-runtime-domain-disabled.md`.
+- Added: the context option `WithRuntimeDisabled` attaches without `Runtime.enable`, so that a page cannot tell from the console that the protocol drives it. The queries and `Poll` then run in an isolated world. `ExposeFunc` returns an error that wraps the new `ErrRuntimeDisabled`. The proposal is in the discussion 1647. The decision is in `decisions/2026-11-18-attach-with-the-runtime-domain-disabled.md`.
 - Fixed: a `Poll` in a frame took a read lock on `frameMu` twice, and hung when a frame event waited for the write lock between the two.
 
 ## Changes after v0.22.1

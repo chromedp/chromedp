@@ -5,7 +5,7 @@ Status: Amends 2026-10-03-generic-iterator-api-instead-of-action.md. Amended by 
 The maintainer decided on 2026-11-04 that the package exports its ordered event
 listener as the funcs `Listen` and `ListenBrowser`. The change started with
 the discussion https://github.com/chromedp/chromedp/discussions/1645, which
-onsi, the maintainer of the testing framework Biloba, opened on 2026-11-03.
+a maintainer of the testing framework Biloba opened on 2026-11-03.
 
 ## Why
 

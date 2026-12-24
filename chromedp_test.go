@@ -1090,7 +1090,7 @@ func TestGracefulBrowserShutdown(t *testing.T) {
 
 	dir := t.TempDir()
 
-	// TODO(mvdan): this does not work with DefaultExecAllocatorOptions+UserDataDir
+	// TODO: this does not work with DefaultExecAllocatorOptions+UserDataDir
 	opts := []ExecAllocatorOption{
 		NoFirstRun,
 		NoDefaultBrowserCheck,

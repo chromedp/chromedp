@@ -5,7 +5,7 @@ import "testing"
 // TestSendKeysWhileAttributesChange runs SendKeys while the page changes the
 // attributes of the element. The target rewrites the attributes under the lock
 // of the node, so under -race the test fails when SendKeys reads them without
-// the lock. JustMaris reported it in the discussion 1653, with this test.
+// the lock. The report is in the discussion 1653, with this test.
 func TestSendKeysWhileAttributesChange(t *testing.T) {
 	t.Parallel()
 

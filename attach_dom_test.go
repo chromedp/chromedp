@@ -27,8 +27,8 @@ func (a *pipeAllocator) Attaches() bool { return true }
 // DOM events of the document arrive. newTarget then walks the document on the
 // goroutine of the caller, and the target handles the events on its own
 // goroutine. Both use the nodes of the frame, so under -race the test fails
-// when one of them reads the nodes without the lock of the frame. arthurdls
-// reported it in the discussion 1649, with this fake browser.
+// when one of them reads the nodes without the lock of the frame. The
+// report is in the discussion 1649, with this fake browser.
 func TestAttachWhileDOMEventsArrive(t *testing.T) {
 	t.Parallel()
 
