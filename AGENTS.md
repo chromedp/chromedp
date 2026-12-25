@@ -249,8 +249,11 @@ and `go vet` for macOS, so a green run does not say that the tests pass there.
 The workflow `.github/workflows/macos.yml` runs the tests on macOS when a person
 starts it from the Actions page. Run the tests on macOS before the maintainer
 tags the core, and after a change to the code for macOS. Use a Mac, a macOS VM or that
-workflow. Do not add a macOS job to `test.yml`. See
-`docs/decisions/2026-12-25-macos-tests-start-by-hand.md`.
+workflow. Do not add a macOS job to `test.yml`. The workflow uses the runner
+`macos-15-intel`, so no CI job runs the tests on Apple silicon. The Linux job
+still builds and vets the code for `arm64`. See
+`docs/decisions/2026-12-25-macos-tests-start-by-hand.md` and
+`docs/decisions/2026-12-26-the-macos-tests-run-on-an-intel-runner.md`.
 
 A second workflow, `.github/workflows/nightly.yml`, runs the container script every
 night at 04:17 UTC, and when you start it by hand, against the three channels of

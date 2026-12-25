@@ -1,6 +1,6 @@
 # The macOS tests start by hand
 
-Status: Amends 2019-04-30-test-under-headless-shell.md and 2026-10-06-support-go-1-25-and-later.md.
+Status: Amends 2019-04-30-test-under-headless-shell.md and 2026-10-06-support-go-1-25-and-later.md. Amended by 2026-12-26-the-macos-tests-run-on-an-intel-runner.md.
 
 The maintainer decided on 2026-12-25 that macOS cannot fail the regular CI. The
 macOS job is now in a workflow of its own, and a person starts it.

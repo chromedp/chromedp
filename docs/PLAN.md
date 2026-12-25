@@ -101,8 +101,10 @@ they have a fuzz test and benchmarks.
 
 No macOS test runs in that workflow. It only runs `go build` and `go vet` for
 macOS, on Linux. The workflow `.github/workflows/macos.yml` runs the tests on
-macOS, and a person starts it. The decision is in
-`decisions/2026-12-25-macos-tests-start-by-hand.md`.
+macOS, and a person starts it. It uses an Intel runner, so no CI job runs the
+tests on Apple silicon. The decisions are in
+`decisions/2026-12-25-macos-tests-start-by-hand.md` and
+`decisions/2026-12-26-the-macos-tests-run-on-an-intel-runner.md`.
 
 Another workflow, `.github/workflows/nightly.yml`, runs the container script every
 night against the channels `stable`, `beta` and `dev` of the `chromedp/headless-shell`

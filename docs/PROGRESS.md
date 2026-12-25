@@ -5,6 +5,12 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
+## Changes after v0.25.0
+
+These changes are not in a release yet. No Go code of the package changed.
+
+- Changed: the workflow `macos.yml` uses the runner `macos-15-intel`, no longer `macos-latest`, because GitHub is always short of `arm64` runners for macOS. No CI job runs the tests on Apple silicon now. The decision is in `decisions/2026-12-26-the-macos-tests-run-on-an-intel-runner.md`.
+
 ## Changes in v0.25.0
 
 These changes are in the release v0.25.0.

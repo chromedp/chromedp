@@ -8,8 +8,10 @@ jobs:
   test:
     # The steps are the same as the steps of the job test in test.yml for a
     # system with no container. Change both files together.
-    name: test (macos-latest, stable)
-    runs-on: macos-latest
+    # GitHub has too few arm64 runners for macOS, so this is an Intel runner. No
+    # test runs on Apple silicon.
+    name: test (macos-15-intel, stable)
+    runs-on: macos-15-intel
     # Run every module with GOWORK=off, so that no workspace changes the result.
     env:
       GOWORK: "off"

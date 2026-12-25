@@ -41,5 +41,6 @@ add.
 | 2026-11-18 | [Attach with the Runtime domain disabled](2026-11-18-attach-with-the-runtime-domain-disabled.md) | Decided |
 | 2026-12-02 | [Rewrite only a bare address of a browser](2026-12-02-rewrite-only-a-bare-address-of-a-browser.md) | Decided on 2026-12-02 |
 | 2026-12-09 | [Limit the wait for the first answer of the browser](2026-12-09-limit-the-wait-for-the-first-answer-of-the-browser.md) | Decided on 2026-12-09 |
-| 2026-12-25 | [The macOS tests start by hand](2026-12-25-macos-tests-start-by-hand.md) | Amends 2019-04-30-test-under-headless-shell.md and 2026-10-06-support-go-1-25-and-later.md |
+| 2026-12-25 | [The macOS tests start by hand](2026-12-25-macos-tests-start-by-hand.md) | Amends 2019-04-30-test-under-headless-shell.md and 2026-10-06-support-go-1-25-and-later.md. Amended by 2026-12-26-the-macos-tests-run-on-an-intel-runner.md |
 | 2026-12-25 | [Prepare a child target before it runs with WithChildTargets](2026-12-25-prepare-a-child-target-before-it-runs.md) | Decided |
+| 2026-12-26 | [The macOS tests run on an Intel runner](2026-12-26-the-macos-tests-run-on-an-intel-runner.md) | Amends 2026-12-25-macos-tests-start-by-hand.md |
