@@ -425,7 +425,13 @@ func TestExecAllocatorPipeStartFailure(t *testing.T) {
 		if err := os.WriteFile(script, []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		const limit = 500 * time.Millisecond
+		limit := 500 * time.Millisecond
+		if runtime.GOOS == "darwin" {
+			// macOS scans a new script before its first run. That took
+			// up to 6 seconds on a busy machine, and the script must
+			// print its line before the limit ends.
+			limit = 15 * time.Second
+		}
 		allocCtx, cancel := NewExecAllocator(context.Background(),
 			append(append([]ExecAllocatorOption{}, allocOpts...), ExecPath(script), StartTimeout(limit))...)
 		defer cancel()
@@ -442,7 +448,7 @@ func TestExecAllocatorPipeStartFailure(t *testing.T) {
 		}
 		// The kill and the grace for the output take about a second. The
 		// fake sleeps for 60 seconds, so a missing kill fails here.
-		if took := time.Since(start); took > 20*time.Second {
+		if took := time.Since(start); took > limit+20*time.Second {
 			t.Errorf("Do took %v, want about %v", took, limit)
 		}
 	})
