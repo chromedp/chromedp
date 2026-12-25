@@ -65,6 +65,17 @@ type Target struct {
 
 	// isWorker is true when the target is a worker target.
 	isWorker bool
+
+	// startChild starts the preparation of a new child target, and must not
+	// block. It is nil when the context has no WithChildTargets.
+	startChild func(child *Target, info *target.Info)
+	// children holds the children of the tab. The tab and its children share it.
+	children *childSet
+	// parent is the session of the parent of a child target.
+	parent target.SessionID
+	// isChild is true for a child target of WithChildTargets. Such a target does
+	// not follow the frames and the DOM tree.
+	isChild bool
 }
 
 func (t *Target) enclosingFrame(node *Node) cdp.FrameID {
@@ -225,6 +236,9 @@ func (t *Target) run(ctx context.Context) {
 				t.listeners = runListeners(t.listeners, ev)
 				t.listenersMu.Unlock()
 
+				if t.isChild {
+					continue
+				}
 				switch msg.Method.Domain() {
 				case "Runtime", "Page", "DOM":
 					select {

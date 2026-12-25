@@ -108,6 +108,7 @@ The root package `chromedp` holds the API. The files group by topic.
 | `chromedp.go`, `action.go` | `Context`, `NewContext`, `RunResponse`, `Action[T]`, `Run`, `Do` and the events |
 | `target.go`, `util.go` | `Target`, which tracks frames and the DOM tree from events |
 | `frame.go`, `node.go` | `Frame` and `Node`, which add the tree state to the protocol types |
+| `childtargets.go` | the option `WithChildTargets`, which prepares a cross-site iframe or a worker before it runs |
 | `session.go` | the event subscriptions of a `Browser` and of a `Target` |
 | `errors.go` | the error values and `ExceptionError` |
 | `query.go` | selectors, query options and the element actions |

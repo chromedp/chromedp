@@ -630,6 +630,8 @@ opts := append(chromedp.DefaultExecAllocatorOptions[:],
 
 This turns off a security feature of Chrome, so use it only for pages that you trust. The default options keep site isolation on. See `docs/decisions/2026-10-04-keep-site-isolation-on.md`.
 
+To change a setting of the iframe before its first script runs, see example 32.
+
 ### 20. Send a new line to an editor
 
 `SendKeys` sends the character `\n` as the Enter key, in the form `\r`, as `kb/kb.go` says. That is a keyDown event, a char event with the text `\r`, and a keyUp event. The key `kb.Enter` is the same as `\r`, so it sends the same events. An editor that handles Enter on keydown and cancels the default, such as Lexical, can insert two line breaks, because the char event inserts one more. To send the Enter key with no char event, send a rawKeyDown event and a keyUp event with `input.DispatchKeyEvent`. The page of a test with such an editor got one line break with this action, and two with `SendKeys` and `\n`. The old API had the same behavior, so this example has no Before block.
@@ -914,6 +916,27 @@ n, err := chromedp.Run(ctx, chromedp.Evaluate[int](`window.count || 0`))
 
 Chrome sends no Runtime events then. `Console` gets only the entries of the browser log, `Listen`, `Events` and `WithListener` get no Runtime events, and `ExposeFunc` returns an error that wraps `ErrRuntimeDisabled`. A predicate of `Poll` sees the DOM and not the globals of the page.
 
+### 32. Change a cross-site iframe or a worker before it runs
+
+Chrome runs an iframe from another site, and a worker, as a separate target. A setting of the tab, such as the User-Agent, does not reach it. `WithChildTargets` makes Chrome pause each new child of the tab. chromedp calls the func with the target of the child, and releases the child when the func returns.
+
+```go
+ctx, cancel := chromedp.NewContext(browserCtx, chromedp.WithChildTargets(
+	func(ctx context.Context, t *chromedp.Target, info *target.Info) error {
+		if info.Type != "iframe" {
+			return nil
+		}
+		_, err := cdp.Call(ctx, t, emulation.SetUserAgentOverride,
+			emulation.SetUserAgentOverrideParams{UserAgent: "my-agent"})
+		return err
+	}))
+defer cancel()
+```
+
+The func must return, because the child stays paused until then. It must not wait for `runtime.Evaluate` in a paused iframe, because Chrome answers it only after the release. The calls run at the same time, each one on its own goroutine. An error goes to the log, and the child runs anyway. The URL in `info` is empty for a paused iframe.
+
+The request for the document of the iframe still has the settings of the tab. A worker ignores a User-Agent of its own. headless-shell runs the iframe in the process of the tab, so the func gets only the workers there. To run actions in the iframe, use `WithTargetID` as in example 19. The [childtargets](https://github.com/chromedp/examples/tree/main/childtargets) example shows what each page and each request saw. The old API had no such option.
+
 ## What the new API removes
 
 The new API removes the interface `Action`, the type `ActionFunc`, the type `Tasks`, and the funcs `ListenTarget` and `ListenBrowser`. `Listen` and `ListenBrowser` bring back the ordered listener, with one more result, an error, and see example 28. It also removes the types `QueryAction`, `NavigateAction`, `EvaluateAction`, `CallAction`, `PollAction`, `MouseAction`, `KeyAction` and `EmulateAction`. Each type is now `Action[T]`. It also removes the six lookup options that start with `By`, except `ByFunc`. A selector type replaces each of them. `docs/MIGRATION.md` lists every change, with the old name and the new name.
@@ -1095,6 +1118,7 @@ func FromContext(ctx context.Context) *Context
 type ContextOption = func(*Context)
 func WithBrowserOption(opts ...BrowserOption) ContextOption
 func WithAllocatorOptions(opts ...ExecAllocatorOption) ContextOption
+func WithChildTargets(fn func(ctx context.Context, t *Target, info *target.Info) error) ContextOption
 func WithDebugf(f func(string, ...any)) ContextOption
 func WithDetachOnCancel() ContextOption
 func WithErrorf(f func(string, ...any)) ContextOption

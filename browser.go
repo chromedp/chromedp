@@ -91,6 +91,11 @@ type Browser struct {
 	// events holds the subscriptions made with Subscribe.
 	events subscribers
 
+	// replies holds the calls of callSession that wait, by the ID of the
+	// command.
+	repliesMu sync.Mutex
+	replies   map[int64]sessionReply
+
 	conn Transport
 
 	// newTabQueue is the queue of requests to create new target handlers,
@@ -197,7 +202,21 @@ func (b *Browser) newTarget(ctx context.Context, targetID target.ID, sessionID t
 	if sessionID == "" {
 		return nil, errors.New("empty session ID")
 	}
-	t := &Target{
+	t := b.makeTarget(targetID, sessionID)
+
+	// This send must block, so that the tab is in the map before any more
+	// target events are routed.
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case b.newTabQueue <- t:
+	}
+	return t, nil
+}
+
+// makeTarget returns a target for the session. The caller adds it to b.pages.
+func (b *Browser) makeTarget(targetID target.ID, sessionID target.SessionID) *Target {
+	return &Target{
 		browser:   b,
 		TargetID:  targetID,
 		SessionID: sessionID,
@@ -212,15 +231,6 @@ func (b *Browser) newTarget(ctx context.Context, targetID target.ID, sessionID t
 		logf: b.logf,
 		errf: b.errf,
 	}
-
-	// This send must block, so that the tab is in the map before any more
-	// target events are routed.
-	select {
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case b.newTabQueue <- t:
-	}
-	return t, nil
 }
 
 // Call sends the command to the browser, waits for the response, and decodes
@@ -393,6 +403,11 @@ func (b *Browser) run(ctx context.Context) {
 				}
 
 			case msg.ID != 0:
+				// Chrome names no session in the error for a session that
+				// ended.
+				if b.takeReply(msg) {
+					continue
+				}
 				b.listenersMu.Lock()
 				b.listeners = runListeners(b.listeners, msg)
 				b.listenersMu.Unlock()
@@ -423,26 +438,24 @@ func (b *Browser) run(ctx context.Context) {
 
 		case m := <-incomingQueue:
 			if m.msg == nil {
-				sessionID := m.detached
-				if _, ok := b.pages[sessionID]; !ok {
-					b.errf("executor for %q doesn't exist", sessionID)
+				if !b.detachPage(ctx, m.detached) {
+					b.errf("executor for %q doesn't exist", m.detached)
 				}
-				if page, ok := b.pages[sessionID]; ok {
-					// Tell the target after its last routed message. The target
-					// then ends the commands that wait for a reply that never comes.
-					select {
-					case <-ctx.Done():
-						return
-					case page.messageQueue <- detachedMessage:
-					}
-				}
-				delete(b.pages, sessionID)
 				continue
 			}
 
+			if b.takeReply(m.msg) {
+				continue
+			}
 			page, ok := b.pages[m.msg.SessionID]
 			if !ok {
 				// A page that we closed recently still sends events.
+				continue
+			}
+			b.routeChild(ctx, page, m.msg)
+			if page.children.isLeaving() {
+				// The context of the target ended, so nothing reads its
+				// queue. A full queue blocks this loop.
 				continue
 			}
 

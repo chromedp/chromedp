@@ -100,6 +100,10 @@ type Context struct {
 	// target before it sends a command to the target.
 	listeners []func(ev any)
 
+	// childFn is set by WithChildTargets. attachTarget then makes Chrome pause
+	// each new child of the target until childFn returns.
+	childFn func(ctx context.Context, t *Target, info *target.Info) error
+
 	// noRuntime is set by WithRuntimeDisabled. attachTarget then does not
 	// send Runtime.enable to the target.
 	noRuntime bool
@@ -274,6 +278,15 @@ func NewContext(parent context.Context, opts ...ContextOption) (context.Context,
 		// The context ctx is canceled, so make a new context with a timeout.
 		// A busy machine, such as a CI runner, can need more than a second
 		// to answer.
+		if c.detachOnCancel {
+			// A page that is busy can use the whole time limit, so the detach
+			// has a limit of its own.
+			ctx, cancel := context.WithTimeout(context.Background(), closeTargetTimeout)
+			if err := tgt.releaseChildren(ctx); c.cancelErr == nil && err != nil {
+				c.cancelErr = fmt.Errorf("releasing the children of the target %s: %w", tgt.TargetID, err)
+			}
+			cancel()
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), closeTargetTimeout)
 		defer cancel()
 		if id := tgt.SessionID; id != "" {
@@ -597,6 +610,12 @@ func (c *Context) attachTarget(ctx context.Context, targetID target.ID) error {
 	}
 	// Set the field before run starts, because run reads it.
 	t.noRuntime = c.noRuntime
+	// The browser reads these fields when the first child arrives. That is after
+	// Target.setAutoAttach below, so the write here comes first.
+	if c.childFn != nil {
+		t.startChild = childStarter(ctx, c.childFn)
+		t.children = &childSet{sessions: make(map[target.SessionID]struct{})}
+	}
 	c.targetMu.Lock()
 	c.Target = t
 	c.targetMu.Unlock()
@@ -635,7 +654,7 @@ func (c *Context) attachTarget(ctx context.Context, targetID target.ID) error {
 			step{dom.Enable.Method, dom.EnableParams{}},
 			step{css.Enable.Method, cdp.Empty{}},
 			step{target.SetDiscoverTargets.Method, target.SetDiscoverTargetsParams{Discover: true}},
-			step{target.SetAutoAttach.Method, target.SetAutoAttachParams{AutoAttach: true, Flatten: ptr(true)}},
+			step{target.SetAutoAttach.Method, autoAttachParams(c.childFn != nil)},
 			step{page.SetLifecycleEventsEnabled.Method, page.SetLifecycleEventsEnabledParams{Enabled: true}},
 		)
 	}
@@ -752,6 +771,9 @@ func WithDetachOnCancel() ContextOption {
 // process, and [FromNode] and the events of the page reach it. This turns off a
 // security feature of Chrome. See
 // docs/decisions/2026-10-04-keep-site-isolation-on.md.
+//
+// To change a setting of the iframe before its first script runs, use
+// [WithChildTargets].
 func WithTargetID(id target.ID) ContextOption {
 	return func(c *Context) { c.targetID = id }
 }
