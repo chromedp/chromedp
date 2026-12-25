@@ -5,12 +5,13 @@ crashes can resume. Update it when a piece of work starts or ends. Work that
 is known and not done goes in [`BACKLOG.md`](BACKLOG.md), and a decision goes
 in [`decisions/`](decisions/README.md).
 
-## Changes after v0.24.9
+## Changes in v0.25.0
 
-These changes are not in a release yet. The first release that has them is v0.25.0.
+These changes are in the release v0.25.0.
 
 - Added: the context option `WithChildTargets` calls a func for each cross-site iframe and each worker of the tab, before Chrome runs it. So a program can change a setting of the child in time. The proposal is in the discussion 1654. The decision is in `decisions/2026-12-25-prepare-a-child-target-before-it-runs.md`.
 - Fixed: the subtest `program that never answers` of `TestExecAllocatorPipeStartFailure` always failed on a macOS machine. macOS scans a new script before its first run, and that takes longer than the limit of 500 milliseconds in the test. The limit on macOS is now 15 seconds. Only the test changed.
+- Changed: `test` requires the core v0.24.9, no longer v0.24.8.
 
 ## Changes in v0.24.9
 

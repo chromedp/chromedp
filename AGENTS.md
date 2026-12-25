@@ -203,7 +203,7 @@ any other. `.gitignore` lists them. The maintainer can try an unreleased
 `go.mod` of the core.
 
 The `go.mod` of `test/` requires a released version of the core,
-`github.com/chromedp/chromedp v0.24.8` at this time, and holds no `replace`
+`github.com/chromedp/chromedp v0.24.9` at this time, and holds no `replace`
 directive. To try a change of the core in `test`, add
 `replace github.com/chromedp/chromedp => ../` to that `go.mod` while you work,
 and never commit it. CI adds the directive at run time, so that `test` runs
